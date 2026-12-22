@@ -6,6 +6,8 @@
 
 ## Where it stands (checked 2026-12-22)
 
+> Snapshot from before the work started. [todo.md](todo.md) has the current state: since then #16 merged, the debug key is registered, and the live rules were read (they deny everything, so the first release run overwrites nothing).
+
 - **Git:** `dev` is at `38dd95d` (#15), CI green. `main` is at `239fa76`, tagged `v0.1.0`. Version `0.1.0+2`. No open PRs, no worktrees.
 - **On `dev`:** the account screen, sign-out, display-name edit, web Google sign-in, password reset, the seed profiles and the KI-4 fix.
 - **Not on `dev` yet:** Android Google sign-in through the account picker (nine files in `lib/`, `test/` and `pubspec.*`) and the README's emulator guide. Both are uncommitted in the main checkout, clean, with no conflict markers. So are this refined plan and the matching change to SPEC-households, until Task 19 commits them. That version passed format, analyze, 184 Flutter tests and 21 rules tests before; the gate wasn't rerun for this plan.
