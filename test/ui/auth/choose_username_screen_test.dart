@@ -95,6 +95,10 @@ void main() {
       final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
       expect(paragraph.didExceedMaxLines, isFalse, reason: text);
     }
+    expect(
+      tester.getSemantics(find.text('Elige un nombre de usuario')),
+      isSemantics(isHeader: true, namesRoute: true),
+    );
   });
 
   testWidgets('a Google name over 30 characters must be shortened', (

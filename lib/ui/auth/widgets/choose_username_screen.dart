@@ -75,9 +75,14 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
                     spacing: 16,
                     children: [
                       // In the body, not the app bar, where it gets cut off.
-                      Text(
-                        l10n.chooseUsernameTitle,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      // Screen readers still announce it as the title.
+                      Semantics(
+                        header: true,
+                        namesRoute: true,
+                        child: Text(
+                          l10n.chooseUsernameTitle,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
                       ),
                       Text(l10n.chooseUsernameIntro),
                       TextFormField(
@@ -98,7 +103,6 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
                         decoration: InputDecoration(
                           labelText: l10n.displayNameLabel,
                           helperText: l10n.displayNameHelper,
-                          helperMaxLines: 3,
                         ),
                         textInputAction: TextInputAction.done,
                         onFieldSubmitted: (_) => _submit(),
