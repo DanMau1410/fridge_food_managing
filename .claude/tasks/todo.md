@@ -9,7 +9,7 @@
 | 18. Land Android Google sign-in | lead | — | M | done (#16) |
 | 19. README guide and `.gitignore` | lead | 18 | S | done with this file |
 | [Checkpoint A](#checkpoint-a-clean-base) | lead | 18, 19 | | done |
-| 15 + 16. Release pipeline | lane `ci/release` | A | M | open |
+| 15 + 16. Release pipeline | lane `ci/release` | A | M | done with this file |
 | 20. Language and width check | lead | A | S | done (with its fix) |
 | 21. Setup brief for the release | lead | A | S | sent; [waiting](NEEDS-YOU.md) |
 | 12. Google on the phone | developer | 18 | | done 2026-12-22 |
@@ -82,9 +82,9 @@ One lane, `ci/release`, does Tasks 15 and 16 in one PR. The spec side is already
      7. `gh release create "$TAG" --draft --verify-tag --generate-notes`, attaching the APK renamed `fridge-food-managing-$TAG.apk`. `gh` needs `GH_TOKEN` from `github.token`, set on this step only
 
 **Done when**
-- [ ] locally, with a throwaway keystore outside the repo and a temporary `key.properties`: the release APK's signer is the throwaway cert. Without the file it's the debug cert, and step 5's check refuses it. The temporary file is deleted afterwards
-- [ ] the `check` logic, run locally, passes a matching tag on `main`, and refuses both a wrong version and a commit that is only on `dev`
-- [ ] no step echoes a secret, the empty-secret guard stops the build, and the keystore and `key.properties` are gone before Task 16's steps
+- [x] locally, with a throwaway keystore outside the repo and a temporary `key.properties`: the release APK's signer is the throwaway cert. Without the file it's the debug cert, and step 5's check refuses it. The temporary file is deleted afterwards
+- [x] the `check` logic, run locally, passes a matching tag on `main`, and refuses both a wrong version and a commit that is only on `dev`
+- [x] no step echoes a secret, the empty-secret guard stops the build, and the keystore and `key.properties` are gone before Task 16's steps
 
 **Files:** `android/app/build.gradle.kts`, `.github/workflows/release.yml`
 
@@ -98,13 +98,15 @@ In `release`, between the signer check and the draft, in this order:
 `id-token: write` on this job only. `firebase/README.md` gets a short note: rules reach `prod` through the release run, and how to roll them back ([SPEC.md › Rollback](../specs/SPEC.md#rollback)).
 
 **Done when**
-- [ ] the job's only Google credential comes from OIDC: no key file or token in any secret
-- [ ] the deploy runs only after a successful signer check and before the draft, so a failed deploy creates no draft
-- [ ] the security review has no open finding against the [plan's controls](plan.md#security)
+- [x] the job's only Google credential comes from OIDC: no key file or token in any secret
+- [x] the deploy runs only after a successful signer check and before the draft, so a failed deploy creates no draft
+- [x] the security review has no open finding against the [plan's controls](plan.md#security)
 
 Not verifiable before the first real tag: the Google login and the deploy itself. The PR says so.
 
 **Files:** `.github/workflows/release.yml`, `firebase/README.md`
+
+Evidence (2026-12-22): signer, secret-guard and `check` scripts run locally with a throwaway keystore and throwaway refs. Security review of #19: one blocking finding (npm code could read the signing key from the runner's memory), fixed by splitting the job into `build`, `deploy` and `draft`, which changes the steps above and costs a second approval. Not run: anything on GitHub (`actionlint` unavailable), the Google login, the deploy, `gh release create`.
 
 ## Task 20: Language and width check (AC-ID-10, AC-AF-1)
 
@@ -127,11 +129,11 @@ Fix what's wrong in a `fix/identity-…` PR, each with a widget test that failed
 The lead writes one brief into [NEEDS-YOU.md](NEEDS-YOU.md) and posts it in chat. It can go out before the pipeline merges. Exact, [fish-ready](../specs/WORKFLOW.md#the-brief) commands, in this order:
 
 1. **Release key:** `keytool -genkeypair` (PKCS12, RSA, long validity, alias `upload`, password of letters and digits), outside the repo. Then its SHA-1 and SHA-256, and the file and password saved in the password manager **before** anything is uploaded.
-2. **GitHub environment `production`:** the developer as required reviewer, "Prevent self-review" **off**, refs limited to `main` and `v*`. Then `gh secret set … --env production`, reading the keystore from stdin so it's never pasted or echoed, and `gh variable set … --env production`.
+2. **GitHub environment `production`:** the developer as required reviewer, "Prevent self-review" **off**, refs limited to `v*` tags, and a ruleset against moving or deleting them. Then `gh secret set … --env production`, reading the keystore from stdin so it's never pasted or echoed, and `gh variable set … --env production`.
 3. **Google Cloud**, in Cloud Shell (`gcloud` isn't installed on the developer's machine):
    - enable `iamcredentials.googleapis.com`, `sts.googleapis.com` and `serviceusage.googleapis.com`
    - a `firebase-deploy` service account with the [three roles in the plan](plan.md#decisions-for-the-release-pipeline)
-   - a WIF pool and GitHub provider that maps `repository_id` and `environment`, with the condition `assertion.repository_id == '1407379470' && assertion.environment == 'production'`
+   - a WIF pool and GitHub provider that maps `repository_id` and `environment`, with the condition on `repository_id`, `environment` and a `refs/tags/v` ref
    - the `roles/iam.workloadIdentityUser` binding on `attribute.repository_id/1407379470`, not on a `sub`
 4. **Firebase console:**
    - Email/Password and Google providers on, with a support email; the release key's SHA-1 and SHA-256 registered; email enumeration protection **on**
@@ -204,8 +206,8 @@ Then `dev` is free: `households` rules and cache-wipe may merge.
 Sent as one brief. Commands must not switch branches in the shared checkout, so the tag is made on `origin/main`.
 - [ ] the setup brief is done
 - [ ] merge the release PR into `main` with a merge commit, tag `v0.2.0` (annotated, `v0.2.0: identity (Stage 2)`), push the tag
-- [ ] approve the `production` run; it builds, deploys the rules and drafts the release
-- [ ] before publishing: the logged signer SHA-256 is the release key's; the APK installs on the phone; email and Google sign-in work against the real project. Uninstall the debug build first: Android refuses an update signed with a different key
+- [ ] confirm the run's commit is on `main`, then approve `production` twice (build, then deploy), on the newest run only; it then drafts the release
+- [ ] before publishing: the signer SHA-256 of the **downloaded** APK is the release key's, not only the logged one (npm code runs between the check and the upload); the APK installs on the phone; email and Google sign-in work against the real project. Uninstall the debug build first: Android refuses an update signed with a different key
 - [ ] publish
 
 The lead then checks the tag, the run and the release with read-only calls. If the run fails, see the re-run row in the [plan's risks](plan.md#risks).
@@ -237,6 +239,7 @@ The evidence for each is in this file's history at `d175283`.
 - **`cupertino_icons` 2.0.0 (major):** a template dependency the app doesn't use. **Review:** Task 17 drops it.
 - **`vector_math`, `vm_service`, `test_api`, `material_color_utilities`:** pinned by the Flutter SDK. They move with a Flutter bump.
 - **`IndexedStack` builds all three tabs at launch.** **Review:** the `inventory` plan, before tabs open Firestore listeners.
+- **Release hardening left out** (security review of #19): the workflow doesn't require the release certificate's fingerprint (Checkpoint 4 compares it by hand), and Flutter SDK and Gradle downloads aren't checksummed. **Review:** next stage close.
 - **KI-3: the offline cache survives sign-out.** **Review:** the `households` cache-wipe lane (AC-HH-12).
 - **Account pre-hijack (security review of #16, not introduced by it).** Someone can register another person's email with a password and set up the profile. When the owner later uses Google they get that same account, so anyone the squatter invited to its household would see the owner's data. Harmless until households exist. **Review:** the `households` plan, as a developer decision (for example, require `email_verified` to join or invite).
 - **Sign-out doesn't clear Credential Manager's state,** which Google recommends. **Review:** the `households` cache-wipe lane.

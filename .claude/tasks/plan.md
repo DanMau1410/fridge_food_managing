@@ -38,11 +38,14 @@
 ## Decisions for the release pipeline
 
 - **The release key lives only in the GitHub `production` environment, plus the developer's offline backup** (2026-11-19).
-  - The developer is its required reviewer, with "Prevent self-review" off. It runs only on `main` and `v*` refs.
+  - The developer is its required reviewer, with "Prevent self-review" off. It runs only on `v*` tags.
   - `build.gradle.kts` signs release builds from a gitignored `android/key.properties` when that file exists (Flutter's documented setup). Otherwise it uses the debug key, as today, so local release runs, Docker and CI keep working without the key.
-- **`release.yml` runs on `v*` tag pushes, in two jobs.**
+- **`release.yml` runs on `v*` tag pushes, in four jobs** (split 2026-12-22 after the security review).
   1. `check`, with no environment: the tag must equal `v` + pubspec's version (`v0.2.0` ↔ `0.2.0+3`), **and the tagged commit must already be on `main`**. A mistyped or misplaced tag fails here and never asks for approval.
-  2. `release`, in `production`: one approval covers the whole job. In order: build and sign the APK and print its signer SHA-256 → deploy rules and indexes to `prod` → create a **draft** release with the APK. The side effects run last, so a failed build deploys and drafts nothing.
+  2. `build`, in `production`: build and sign the APK, check and print its signer, hand on the APK and its checksum.
+  3. `deploy`, in `production`: rules and indexes to `prod`.
+  4. `draft`, with no environment: verify the checksum, create a **draft** release with the APK.
+  The developer approves twice (`build`, then `deploy`). The side effects run last, so a failed build deploys and drafts nothing.
 - **Deploy credentials: Workload Identity Federation** (2026-11-19). Google trusts only this repo's `production` jobs, the deploy identity can change only rules and indexes, and no Google key exists anywhere.
 - **The deploy identity needs three roles, not two:**
 
@@ -52,8 +55,8 @@
   | `roles/datastore.indexAdmin` | list and create indexes, read the database's metadata |
   | `roles/serviceusage.serviceUsageConsumer` | firebase-tools 15.36 first asks Service Usage whether Firestore is enabled. A 403 there stops the deploy, and neither role above covers it. This role can't enable or change anything |
 
-- **Trust the repo by id, never by `sub`.** GitHub puts ids in this repo's OIDC subject (`repo:DanMau1410@111515316/fridge_food_managing@1407379470:…`), so a binding on the classic `repo:OWNER/REPO:…` subject never matches. Use `repository_id == '1407379470'` and `environment == 'production'`.
-- **In the `release` job, each credential is on disk only while it's needed.** The keystore and `key.properties` are deleted right after the signer check, before `npm ci`. The Google login comes after `npm ci`. Checkout doesn't keep the GitHub token. So npm install scripts find none of them.
+- **Trust the repo by id, never by `sub`.** GitHub puts ids in this repo's OIDC subject (`repo:DanMau1410@111515316/fridge_food_managing@1407379470:…`), so a binding on the classic `repo:OWNER/REPO:…` subject never matches. Use `repository_id == '1407379470'`, `environment == 'production'` and a `ref` starting `refs/tags/v`.
+- **Each credential has its own job.** Code in a job can read that job's secrets and token from the runner's memory, so deleting files is not enough: npm runs only in `deploy`, which has no signing secrets and can't write to the repo.
 - **Every action in `release.yml` is pinned to a full commit SHA,** with the version in a comment. A moved tag on a third-party action would otherwise run next to the signing key. `ci.yml` holds no secrets and stays as it is.
 - **Version:** `0.2.0+3`, tagged `v0.2.0`.
 
@@ -89,12 +92,13 @@ The key alias is `upload`.
   - WIF trusts only `production` jobs from this repo, by repository id.
   - `check` refuses a tag that doesn't match pubspec's version or isn't on `main`.
   - The build fails when the keystore secret is empty, and again if the finished APK's signer is `CN=Android Debug`.
-  - Secrets are decoded straight to files, never echoed, and deleted before any npm code runs. The tag name reaches scripts through `env`, never pasted into them.
-  - Only the `release` job gets `contents: write` and `id-token: write`. All actions are pinned by SHA.
+  - Secrets are decoded straight to files and never echoed, and no npm code runs in their job. The tag name reaches scripts through `env`, never pasted into them.
+  - `id-token: write` only on `deploy`, `contents: write` only on `draft`, which runs no repo code. All actions are pinned by SHA.
   - The log prints the APK's signer SHA-256, so the developer can compare it before publishing.
 - **Residual:**
   - Agents can merge workflow changes into `dev`. Nothing runs with the secrets until the developer merges the release PR, tags it and approves the run, so that PR [lists every workflow, signing and rules change](../specs/SECURITY.md#working-on-a-public-repo).
-  - Gradle and pub code runs next to the signing key, and npm code runs in the same job: any of them could ask for a Google token, since that permission covers the whole job. Splitting the job would cost a second approval per release. The lockfiles and the release PR's dependency list are the control.
+  - Gradle and pub code run next to the signing key, and npm code in `deploy` could deploy bad rules with its Google token. The lockfiles and the release PR's dependency list are the control.
+  - The `gh` login on the developer's machine has admin rights, so anything using it could tag a commit and approve its own run. Agents never approve runs; narrowing that login is the developer's call.
 
 **Tasks 17, 19, 20, 22, 23:** none of their own. 17 changes dependencies, so its PR says which. 20 becomes UI-only fixes. 22 is where the stage's security review happens.
 
