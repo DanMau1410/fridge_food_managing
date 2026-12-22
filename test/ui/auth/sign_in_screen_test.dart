@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fridge_food_managing/ui/auth/widgets/auth_gate.dart';
 import 'package:fridge_food_managing/ui/auth/widgets/sign_in_screen.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
 import '../../fakes.dart';
 import 'harness.dart';
@@ -124,13 +125,22 @@ void main() {
       expect(find.widgetWithText(TextFormField, 'Ana Google'), findsOneWidget);
     });
 
-    testWidgets('closing the popup shows no message', (tester) async {
-      await _pump(tester, ThrowingAuth('popup-closed-by-user'));
+    testWidgets('closing the account picker shows no message', (tester) async {
+      final auth = MockFirebaseAuth();
+      await tester.pumpWidget(
+        testApp(
+          auth,
+          const SignInScreen(),
+          googleIdToken: googlePickerFails(GoogleSignInExceptionCode.canceled),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Continue with Google'));
       await tester.pumpAndSettle();
 
       expect(find.text('Something went wrong. Try again.'), findsNothing);
       expect(find.byType(SignInScreen), findsOneWidget);
+      expect(auth.currentUser, isNull);
     });
 
     testWidgets('an email used by a password account shows a message', (

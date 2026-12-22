@@ -1,6 +1,7 @@
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fridge_food_managing/data/repositories/auth_repository.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
 import '../fakes.dart';
 
@@ -81,30 +82,61 @@ void main() {
     );
   });
 
-  test('AC-ID-3: Google signs in through the provider flow', () async {
-    final auth = MockFirebaseAuth(
-      mockUser: MockUser(uid: 'g1', displayName: 'Ana Google'),
-    );
-    await AuthRepository(auth).signInWithGoogle();
-
-    expect(auth.currentUser?.uid, 'g1');
-  });
-
-  test('a Google failure becomes an AuthException', () async {
-    final repo = AuthRepository(
-      ThrowingAuth('account-exists-with-different-credential'),
+  group('AC-ID-3: Google on Android', () {
+    Matcher fails(AuthFailure failure) => throwsA(
+      isA<AuthException>().having((e) => e.failure, 'failure', failure),
     );
 
-    await expectLater(
-      repo.signInWithGoogle(),
-      throwsA(
-        isA<AuthException>().having(
-          (e) => e.failure,
-          'failure',
-          AuthFailure.accountExists,
-        ),
-      ),
-    );
+    test('the picked account signs in to Firebase', () async {
+      final auth = MockFirebaseAuth(
+        mockUser: MockUser(uid: 'g1', displayName: 'Ana Google'),
+      );
+      await AuthRepository(
+        auth,
+        googleIdToken: pickedGoogleAccount,
+      ).signInWithGoogle();
+
+      expect(auth.currentUser?.uid, 'g1');
+    });
+
+    test('a Firebase failure becomes an AuthException', () async {
+      final repo = AuthRepository(
+        ThrowingAuth('account-exists-with-different-credential'),
+        googleIdToken: pickedGoogleAccount,
+      );
+
+      await expectLater(
+        repo.signInWithGoogle(),
+        fails(AuthFailure.accountExists),
+      );
+    });
+
+    const cases = {
+      GoogleSignInExceptionCode.canceled: AuthFailure.cancelled,
+      GoogleSignInExceptionCode.interrupted: AuthFailure.cancelled,
+      GoogleSignInExceptionCode.clientConfigurationError: AuthFailure.unknown,
+      GoogleSignInExceptionCode.uiUnavailable: AuthFailure.unknown,
+    };
+    for (final MapEntry(key: code, value: failure) in cases.entries) {
+      test('the picker failing with ${code.name} → ${failure.name}', () async {
+        final auth = MockFirebaseAuth();
+        final repo = AuthRepository(
+          auth,
+          googleIdToken: googlePickerFails(code),
+        );
+
+        await expectLater(repo.signInWithGoogle(), fails(failure));
+        expect(auth.currentUser, isNull);
+      });
+    }
+
+    test('no ID token is a failure, not a sign-in', () async {
+      final auth = MockFirebaseAuth();
+      final repo = AuthRepository(auth, googleIdToken: () async => null);
+
+      await expectLater(repo.signInWithGoogle(), fails(AuthFailure.unknown));
+      expect(auth.currentUser, isNull);
+    });
   });
 
   group('AC-ID-8: sendPasswordReset', () {

@@ -2,6 +2,7 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fridge_food_managing/data/repositories/auth_repository.dart';
 import 'package:fridge_food_managing/ui/auth/view_models/sign_in_view_model.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
 import '../../../fakes.dart';
 
@@ -44,9 +45,17 @@ void main() {
   });
 
   group('Google', () {
-    for (final code in ['popup-closed-by-user', 'web-context-canceled']) {
-      test('cancelling ($code) shows nothing', () async {
-        final vm = SignInViewModel(AuthRepository(ThrowingAuth(code)));
+    for (final code in [
+      GoogleSignInExceptionCode.canceled,
+      GoogleSignInExceptionCode.interrupted,
+    ]) {
+      test('closing the account picker (${code.name}) shows nothing', () async {
+        final vm = SignInViewModel(
+          AuthRepository(
+            MockFirebaseAuth(),
+            googleIdToken: googlePickerFails(code),
+          ),
+        );
         await vm.signInWithGoogle();
 
         expect(vm.failure, isNull);
@@ -54,10 +63,25 @@ void main() {
       });
     }
 
+    test('a picker configuration error is reported', () async {
+      final vm = SignInViewModel(
+        AuthRepository(
+          MockFirebaseAuth(),
+          googleIdToken: googlePickerFails(
+            GoogleSignInExceptionCode.clientConfigurationError,
+          ),
+        ),
+      );
+      await vm.signInWithGoogle();
+
+      expect(vm.failure, AuthFailure.unknown);
+    });
+
     test('account-exists-with-different-credential is reported', () async {
       final vm = SignInViewModel(
         AuthRepository(
           ThrowingAuth('account-exists-with-different-credential'),
+          googleIdToken: pickedGoogleAccount,
         ),
       );
       await vm.signInWithGoogle();

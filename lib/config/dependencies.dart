@@ -8,9 +8,13 @@ import '../data/repositories/user_repository.dart';
 import '../ui/auth/view_models/session_view_model.dart';
 
 /// Everything the app reads from `context`, above `MaterialApp` so pushed
-/// routes see it too. Tests pass fakes for [auth] and [db].
-List<SingleChildWidget> providers(FirebaseAuth auth, FirebaseFirestore db) => [
-  Provider(create: (_) => AuthRepository(auth)),
+/// routes see it too. Tests pass fakes for [auth], [db] and [googleIdToken].
+List<SingleChildWidget> providers(
+  FirebaseAuth auth,
+  FirebaseFirestore db, {
+  GoogleIdToken? googleIdToken,
+}) => [
+  Provider(create: (_) => AuthRepository(auth, googleIdToken: googleIdToken)),
   Provider(create: (_) => UserRepository(db)),
   ChangeNotifierProvider(
     create: (context) => SessionViewModel(
