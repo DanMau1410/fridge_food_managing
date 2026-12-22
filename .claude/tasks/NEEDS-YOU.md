@@ -32,11 +32,13 @@ echo '{"reviewers":[{"type":"User","id":111515316}],"prevent_self_review":false,
 ```
 
 ```bash
-gh api -X POST repos/DanMau1410/fridge_food_managing/environments/production/deployment-branch-policies -f name=main -f type=branch
+gh api -X POST repos/DanMau1410/fridge_food_managing/environments/production/deployment-branch-policies -f name='v*' -f type=tag
 ```
 
+Release tags can't be moved or deleted afterwards:
+
 ```bash
-gh api -X POST repos/DanMau1410/fridge_food_managing/environments/production/deployment-branch-policies -f name='v*' -f type=tag
+echo '{"name":"release tags","target":"tag","enforcement":"active","conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"update"}]}' | gh api -X POST repos/DanMau1410/fridge_food_managing/rulesets --input -
 ```
 
 ```bash
@@ -57,7 +59,7 @@ gh variable set GCP_WIF_PROVIDER --env production --repo DanMau1410/fridge_food_
 gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --env production --repo DanMau1410/fridge_food_managing --body firebase-deploy@fridge-food-managing.iam.gserviceaccount.com
 ```
 
-**C. Google Cloud**, in [Cloud Shell](https://shell.cloud.google.com) (not your terminal). No billing needed.
+**C. Google Cloud** (after B, never before), in [Cloud Shell](https://shell.cloud.google.com) (not your terminal). No billing needed.
 
 ```bash
 gcloud config set project fridge-food-managing
@@ -82,7 +84,7 @@ gcloud iam workload-identity-pools create github --location=global --display-nam
 ```
 
 ```bash
-gcloud iam workload-identity-pools providers create-oidc github --location=global --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.environment=assertion.environment" --attribute-condition="assertion.repository_id == '1407379470' && assertion.environment == 'production'"
+gcloud iam workload-identity-pools providers create-oidc github --location=global --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.environment=assertion.environment" --attribute-condition="assertion.repository_id == '1407379470' && assertion.environment == 'production' && assertion.ref.startsWith('refs/tags/v')"
 ```
 
 ```bash
@@ -106,4 +108,4 @@ gcloud iam service-accounts add-iam-policy-binding firebase-deploy@fridge-food-m
 
 ## Coming up (nothing to do yet)
 
-- **Release `v0.2.0`:** merge the release PR into `main`, tag it, approve the run, check the draft and publish (Checkpoint 4).
+- **Release `v0.2.0`:** merge the release PR into `main`, tag it, approve the run (twice), check the draft and publish (Checkpoint 4).

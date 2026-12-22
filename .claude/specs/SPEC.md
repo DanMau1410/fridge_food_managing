@@ -325,12 +325,12 @@ Each stage follows the [stage loop](WORKFLOW.md#the-stage-loop): plan → contra
 
 ### Release
 
-Built in Stage 2 (Tasks 15 and 16) and used from `v0.2.0` on. The developer's click on the `production` run is the approval for that release and its rules deploy.
+Built in Stage 2 (Tasks 15 and 16) and used from `v0.2.0` on. The developer's approval of the `production` run is the approval for that release and its rules deploy.
 
 1. The lead opens `release/v0.<stage>.0` → `main` with the acceptance criteria, rules and data notes, the [list of sensitive changes](SECURITY.md#working-on-a-public-repo) and a rollback note.
 2. The developer merges it with a merge commit, then tags `main` with an annotated `v0.<stage>.0` (message `v0.2.0: identity (Stage 2)`, and so on) and pushes the tag.
-3. `release.yml` checks that the tag matches `pubspec.yaml`, then waits for the developer's approval of the `production` run.
-4. The approved run builds and signs the APK, deploys the rules and indexes, and drafts a GitHub Release.
+3. `release.yml` checks that the tag matches `pubspec.yaml`, then waits for the developer's approval of `production`.
+4. The developer approves twice: once to build and sign the APK, once to deploy the rules and indexes. The run then drafts a GitHub Release. Signing, deploying and drafting are separate jobs, so `npm` code never runs where the signing key or write access to the repo is (2026-12-22).
 5. The developer checks the draft (signer fingerprint, install, sign-in) and publishes it.
 
 The web app isn't deployed anywhere yet (see [Open Questions](#open-questions)).
