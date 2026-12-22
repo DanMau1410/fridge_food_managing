@@ -143,14 +143,13 @@ class AuthRepository {
   }
 }
 
-Future<void>? _googleReady;
-
 /// Android's account picker (Credential Manager). It shows every time, so a
 /// shared device isn't stuck on the last account. The web client ID it needs
 /// comes from `google-services.json`.
 Future<String?> _pickGoogleAccount() async {
   final google = GoogleSignInPlatform.instance;
-  await (_googleReady ??= google.init(const InitParameters()));
+  // Every time: Android's init only reads that ID, and a failed one must not stick.
+  await google.init(const InitParameters());
   final result = await google.authenticate(const AuthenticateParameters());
   return result.authenticationTokens.idToken;
 }
