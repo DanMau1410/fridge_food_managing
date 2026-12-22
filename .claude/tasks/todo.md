@@ -14,7 +14,7 @@
 | 21. Setup brief for the release | lead | A | S | sent; [waiting](NEEDS-YOU.md) |
 | 12. Google on the phone | developer | 18 | | done 2026-12-22 |
 | [Checkpoint B](#checkpoint-b-ready-to-close) | lead | 15, 16, 20, 21 | | open |
-| 17. Version and dependencies | lead | B | S | open |
+| 17. Version and dependencies | lead | B | S | done with this file |
 | 22. Stage-end checks | lead + reviewer | 17 | S | open |
 | 23. Release candidate | lead | 22 | S | open |
 | [Checkpoint 4](#checkpoint-4-release-v020-developer). Release `v0.2.0` | developer | 12, 21's steps, 23 | | open |
@@ -176,8 +176,8 @@ One PR, `chore/identity-close`:
 - Run `flutter pub outdated`, and `npm audit` in `firebase/`. Triage by [reachability](../specs/SECURITY.md#dependencies) and update the deferred findings below
 
 **Done when**
-- [ ] merged, and `git grep -i cupertino_icons` finds only this file's history notes
-- [ ] every deferred finding below has a reason and a review point
+- [x] merged, and `git grep -i cupertino_icons` finds only this file's history notes
+- [x] every deferred finding below has a reason and a review point
 
 **Files:** `pubspec.yaml`, `pubspec.lock`, `.claude/tasks/todo.md`
 
@@ -235,9 +235,9 @@ The evidence for each is in this file's history at `d175283`.
 
 ## Deferred findings
 
-- **`npm audit` in `firebase/`: 24 findings (14 moderate, 10 high)** as of Stage 1, all in the dev-only emulator tooling. npm's "fixes" are major downgrades. From Task 16 on, `firebase-tools` also runs in the release job, so triage it with that in mind. **Review:** Task 17.
-- **`cupertino_icons` 2.0.0 (major):** a template dependency the app doesn't use. **Review:** Task 17 drops it.
+- **`npm audit` in `firebase/`: 20 findings (1 low, 14 moderate, 5 high), 0 critical** (2026-12-22, after patching `cross-spawn` and `websocket-driver` within range). All in dev tooling; none ship in the app. `firebase-tools` also runs in the release job, but only to deploy this repo's own rules and indexes, so the high ones (`tar` extraction, `@grpc/grpc-js`, the `firebase` SDK the rules tests use) aren't reachable there with outside input. npm's "fixes" are major changes. **Review:** next stage close.
 - **`vector_math`, `vm_service`, `test_api`, `material_color_utilities`:** pinned by the Flutter SDK. They move with a Flutter bump.
+- **19 Dart packages have newer minor or patch versions** (`http`, `uuid` and others, all transitive; 2026-12-22). No advisory on any. **Review:** next stage close.
 - **`IndexedStack` builds all three tabs at launch.** **Review:** the `inventory` plan, before tabs open Firestore listeners.
 - **Release hardening left out** (security review of #19): the workflow doesn't require the release certificate's fingerprint (Checkpoint 4 compares it by hand), and Flutter SDK and Gradle downloads aren't checksummed. **Review:** next stage close.
 - **KI-3: the offline cache survives sign-out.** **Review:** the `households` cache-wipe lane (AC-HH-12).
