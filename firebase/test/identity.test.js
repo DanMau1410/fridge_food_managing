@@ -153,6 +153,21 @@ test('profiles cannot be deleted', async () => {
   await assertFails(deleteDoc(doc(as('A'), 'users/A')));
 });
 
+test('an extra field on a username is refused', async () => {
+  const db = as('A');
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'usernames/ana'), { uid: 'A', isAdmin: true });
+  batch.set(doc(db, 'users/A'), { username: 'ana', displayName: 'Ana' });
+  await assertFails(batch.commit());
+});
+
+test('a signed-out user cannot claim or rename anything', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  await assertFails(claim(db, 'A', 'ana'));
+  await assertFails(updateDoc(doc(db, 'users/B'), { displayName: 'Hacked' }));
+  await assertFails(deleteDoc(doc(db, 'usernames/bea')));
+});
+
 // Reading.
 
 test('a signed-in user cannot list users or usernames', async () => {

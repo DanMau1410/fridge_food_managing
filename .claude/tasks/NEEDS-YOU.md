@@ -101,6 +101,7 @@ gcloud iam service-accounts add-iam-policy-binding firebase-deploy@fridge-food-m
 
 - [Google Cloud → Credentials](https://console.cloud.google.com/apis/credentials?project=fridge-food-managing): the Android API key is restricted to package `com.danmau1410.fridge_food_managing` with both SHA-1s (release, and debug `09:44:DB:6C:B3:FD:5E:0E:F3:62:6E:97:8A:A3:A5:9D:CB:E5:E3:67`). The web key's referrers are these four only: `localhost`, `localhost/*`, `fridge-food-managing.firebaseapp.com`, `fridge-food-managing.firebaseapp.com/*`. If you change them, try a web sign-in afterwards.
 - Authentication → Settings: authorized domains hold nothing you don't know; note the password policy.
+- Nothing to do for App Check (off: anyone can script sign-ups until it's on) or budget alerts (no billing plan).
 
 **Then reply:** `done`. I'll check the environment, the names and the fingerprints with read-only calls.
 
