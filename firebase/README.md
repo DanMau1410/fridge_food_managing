@@ -15,6 +15,7 @@ To roll them back, redeploy the files of the previous good release tag (`v0.2.0`
 git worktree add ../fridge-rollback v0.2.0
 cd ../fridge-rollback/firebase
 npm ci
+npx firebase login
 npx firebase deploy --project prod --only firestore:rules,firestore:indexes
 ```
 
