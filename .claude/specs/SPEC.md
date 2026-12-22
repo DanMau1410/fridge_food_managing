@@ -1,8 +1,9 @@
 # Spec: Fridge Food Managing
 
-> Status: **draft, awaiting review** · Last updated: 2026-11-12
+> Status: **approved** · Last updated: 2026-12-22
 > This is the project-wide spec and the index of module specs (see [Capability map](#capability-map)).
 > It is a living document: update it before changing any decision it records.
+> How the work gets done is in [WORKFLOW.md](WORKFLOW.md). Security rules are in [SECURITY.md](SECURITY.md).
 
 ## Objective
 
@@ -32,20 +33,21 @@ A cross-platform app (Android phone + web for computers in v1) where a **househo
 | Backend | Firebase **Auth** (email/password + Google) and **Cloud Firestore** (real-time listeners, offline persistence). Spark (free) plan, no Cloud Functions |
 | Recipe ideas | TheMealDB public API v1 (`https://www.themealdb.com/api/json/v1/1/`) |
 | i18n | `flutter_localizations` + `intl`, ARB files, `flutter gen-l10n` (EN + ES) |
-| Runtime packages | `firebase_core`, `firebase_auth`, `cloud_firestore`, `provider`, `http`, `intl`, `flutter_localizations` (sdk), `flutter_web_plugins` (sdk; Flutter's generated web plugin registrant imports it, and `firebase_core_web` ≥ 3.12 no longer brings it in) |
+| Runtime packages | `firebase_core`, `firebase_auth`, `cloud_firestore`, `provider`, `google_sign_in_android` + `google_sign_in_platform_interface` (Android only; approved 2026-11-24), `http`, `intl`, `flutter_localizations` (sdk), `flutter_web_plugins` (sdk; Flutter's generated web plugin registrant imports it, and `firebase_core_web` ≥ 3.12 no longer brings it in) |
 | Dev packages | `flutter_test`, `flutter_lints`, `fake_cloud_firestore`, `firebase_auth_mocks` |
 | Rules tooling | `firebase/` Node project: `firebase-tools`, `@firebase/rules-unit-testing`, Node's built-in `node --test` |
+| Release tooling | GitHub Actions, environment `production`; `google-github-actions/auth` for Workload Identity Federation (approved 2026-11-19) |
 
 Package versions are the latest stable at install time and are then locked: `pubspec.lock` and `firebase/package-lock.json` are committed. Any package not in this table needs approval first (see [Boundaries](#boundaries)).
 
-**Google sign-in** uses `signInWithPopup` on web and `signInWithProvider(GoogleAuthProvider())` on Android, so the `google_sign_in` package isn't needed. We fall back to that package only if this proves insufficient. Android needs the app's SHA-1/SHA-256 registered in the Firebase console.
+**Google sign-in** uses `signInWithPopup` on web. On Android, `google_sign_in`'s Android implementation shows the system account picker (Credential Manager), and its ID token signs in through `signInWithCredential`. The app depends on `google_sign_in_android` and the shared `google_sign_in_platform_interface`, not the umbrella `google_sign_in`: that one also registers a web plugin that loads Google's sign-in script on every page load, which web never uses. (`signInWithProvider` was tried first: it opened the default browser, which stayed in front after sign-in, and a second submit crashed firebase-auth. Decided 2026-11-24.) Android needs the app's SHA-1/SHA-256 registered in the Firebase console, even against the emulators, since the picker asks real Google. The web client ID comes from `google-services.json`.
 
 ## Commands
 
 ```bash
 # Setup
 flutter pub get
-flutterfire configure --platforms=android,web     # once, after the Firebase project exists (user)
+flutterfire configure --platforms=android,web     # once, after the Firebase project exists (developer; done)
 cd firebase && npm ci                             # rules/emulator tooling
 
 # Quality gate (same checks as CI)
@@ -68,7 +70,7 @@ flutter build web --release
 flutter build apk --release
 docker compose up --build web                     # nginx-served release build -> http://localhost:8081
 
-# Deploy (ask first, every time, until automated)
+# Deploy: runs inside the approved release workflow (see Release). By hand: ask first, every time
 cd firebase && npx firebase deploy --project prod --only firestore:rules,firestore:indexes   # .firebaserc defaults to demo-fridge
 ```
 
@@ -107,9 +109,13 @@ firebase/
   package.json, package-lock.json
 .github/workflows/ci.yml         → CI
 .claude/
-  specs/SPEC.md, specs/SPEC-<module-id>.md → specs
-  specs/REVIEW.md                          → per-slice change summary (overwritten each slice)
-  tasks/plan.md, tasks/todo.md             → plan and tasks for the current stage (committed)
+  CLAUDE.md                                → entry point, loaded by every session
+  specs/SPEC.md, specs/SPEC-<module-id>.md → what we build
+  specs/WORKFLOW.md                        → how agents and the developer work together
+  specs/SECURITY.md                        → security rules
+  tasks/plan.md, tasks/todo.md             → plan and tasks for the current stage
+  tasks/NEEDS-YOU.md                       → open steps for the developer
+  worktrees/                               → lane agents' checkouts (never committed)
 ```
 
 Feature folders under `lib/ui/` are `auth`, `household`, `inventory`, `grocery`, `suggestions`, `recipes`, `discover`.
@@ -183,7 +189,7 @@ Conventions:
 | Repository / view model | Firestore reads/writes, batches, transactions, auth flows | `fake_cloud_firestore`, `firebase_auth_mocks` | `test/data/`, `test/ui/**/view_models/` |
 | Widget | Each screen renders states (loading/empty/data/error), validation, key interactions, EN + ES | `WidgetTester` with fake repositories | `test/ui/` |
 | Security rules | Every allow **and** deny path (membership, invites, usernames, user docs) | Firestore emulator + `@firebase/rules-unit-testing` | `firebase/test/` |
-| Manual | Two accounts in one household, Android ↔ web, real-time + offline | Emulator, then prod | Each `REVIEW.md` "How to verify" |
+| Manual | Two accounts in one household, Android ↔ web, real-time + offline | Emulator, then prod | The stage's checkpoint in `todo.md` |
 
 - There's no percentage coverage target. Every pure function, every repository write path and every rule must have a test.
 - Logic that depends on time takes `today`/`now` as a parameter, so tests are deterministic.
@@ -192,33 +198,23 @@ Conventions:
 
 ## Boundaries
 
+The full lists are in WORKFLOW.md ([who may do what](WORKFLOW.md#who-may-do-what), [ask first](WORKFLOW.md#ask-first), [never](WORKFLOW.md#never)) and SECURITY.md. The ones that shape the product:
+
 - **Always**
-  - Run the quality gate (format, analyze, test; plus rules tests when rules change) before handing over a slice.
-  - End every slice with the `REVIEW.md` change summary (see [Collaboration protocol](#collaboration-protocol)).
+  - Meet the [merge bar](WORKFLOW.md#merge-bar) before anything reaches `dev`.
   - Put every UI string in both `app_en.arb` and `app_es.arb`.
   - Keep household data only under `households/{hid}/…`, protected by membership rules.
   - Update the relevant spec *before* changing a decision it records.
   - Make schema changes additive only (new optional fields; readers default missing ones).
-  - Follow the security rules in [dev_rules.md §9](../dev_rules.md#9-security): a threat model per slice, rules deny-tests, a secret scan before handoff. Its Ask first and Never lists add to the ones below.
 - **Ask first**
-  - Adding a dependency not listed in [Tech Stack](#tech-stack).
-  - Data-model or rules changes beyond the specs.
-  - Any deploy to the real Firebase project.
-  - Blaze plan / Cloud Functions.
-  - New target platforms.
-  - `go_router`.
-  - Destructive data migrations (also need a backup first).
+  - Dependencies not in the [Tech Stack](#tech-stack), data-model or rules changes beyond the specs, changes to the real Firebase project outside a release run, anything that costs money, new platforms, `go_router`, destructive migrations.
 - **Never**
-  - Run git writes (`commit`, `push`, `merge`, `tag`, `switch -c`) or `gh pr` commands. **The user owns all commits, PRs, merges and tags.**
-  - Commit service-account/admin keys or tokens. The generated `firebase_options.dart` and `google-services.json` are public config and fine to commit.
-  - Loosen rules to `allow read, write: if true`.
-  - Delete or skip failing tests.
-  - Force-push `main`.
-  - Point tests at the production Firebase project.
+  - Agents never merge into `main`, push tags, approve production runs or publish releases.
+  - Loosen rules to `allow read, write: if true`, weaken failing tests, commit secrets, or point tests at the real Firebase project.
 
 ## Capability Map
 
-Approved 2026-11-12. Module ids are stable; specs, plans and tasks refer to them.
+Map approved 2026-11-12. Module specs: `app-foundation` and `identity` approved earlier, the other six approved 2026-12-22 with their proposed defaults. Module ids are stable; specs, plans and tasks refer to them.
 
 | Module id | Responsibility | Depends on | Spec |
 |---|---|---|---|
@@ -231,7 +227,19 @@ Approved 2026-11-12. Module ids are stable; specs, plans and tasks refer to them
 | `recipes` | Household recipes (CRUD) + seeded starter set; required/optional ingredients; sort/filter A–Z, by availability, by selected ingredients; add all/missing to grocery list | inventory, grocery-list | [SPEC-recipes.md](SPEC-recipes.md) |
 | `recipe-discovery` | Browse TheMealDB (search, by ingredient, random); import into household recipes | recipes | [SPEC-recipe-discovery.md](SPEC-recipe-discovery.md) |
 
-**Build order:** Stage 0 DevOps baseline → `app-foundation` → `identity` → `households` → `inventory` → `grocery-list` → `restock-suggestions` ∥ `recipes` → `recipe-discovery`
+**Build order:** Stage 0 DevOps baseline ✓ → `app-foundation` ✓ → `identity` (in progress) → `households` → `inventory` → `grocery-list` → `restock-suggestions` ∥ `recipes` → `recipe-discovery`
+
+**What can run side by side.** Each module spec has a Build lanes table for the work inside its stage. Across stages, these lanes don't need the stage before them and can fill free capacity:
+
+| While this stage is being built | These can run beside it | Why they're safe |
+|---|---|---|
+| `identity` close (release pipeline) | `households`: rules, KI-3 cache wipe | Different files from the release pipeline |
+| `households` | `recipe-discovery`: measure parser and TheMealDB service · `recipes`: starter recipe texts | Need only `Unit` and `Quantity` from `app-foundation` |
+| `inventory` (after its contract PR) | `recipes`: availability and filter logic | Pure Dart over the inventory models |
+| `grocery-list` (after its contract PR) | `restock-suggestions`: suggestion logic | Pure Dart over the inventory and grocery models |
+| `restock-suggestions` ∥ `recipes` | each other | Separate folders; the rules lanes take turns |
+
+The current stage goes first: early lanes only use spare capacity. Pure code with no screen can merge at any time. An early lane that changes rules or existing behavior merges only after the current stage's `release/v0.<stage>.0` is cut, so a release never deploys rules for a feature it doesn't have.
 
 **Out of scope for v1:**
 - Item position inside the fridge. Planned for later; Firestore is schemaless, so adding the field later needs no migration.
@@ -255,7 +263,7 @@ Each collection is owned by exactly one module; that module's spec defines its f
 | `households/{hid}/inventory/{id}` | name, itemKey, category, location, quantity, unit, acquiredOn, expiresOn?, addedBy, updatedAt | inventory |
 | `households/{hid}/history/{id}` | itemKey, name, category, type (purchased\|consumed), quantity, unit, at, by | inventory |
 | `households/{hid}/grocery/{id}` | name, itemKey, category, quantity, unit, checked, checkedBy?, addedBy, createdAt, source (manual\|suggestion\|recipe) | grocery-list |
-| `households/{hid}/stockLevels/{itemKey}` | name, category, minQuantity, unit | restock-suggestions |
+| `households/{hid}/stockLevels/{id}` (id made from the `itemKey`) | name, category, minQuantity, unit | restock-suggestions |
 | `households/{hid}/recipes/{id}` | title, servings?, steps, ingredients[{name, itemKey, quantity?, unit?, optional, note?}], source (own\|seed\|themealdb), externalId?, createdBy, updatedAt | recipes (themealdb imports via recipe-discovery) |
 
 **Cross-module rules**
@@ -270,22 +278,11 @@ Each collection is owned by exactly one module; that module's spec defines its f
 
 Goals: **stable** (nothing reaches `dev`/`main` without green checks), **backtrackable** (every merge and release can be reverted or rebuilt), **reproducible** (same toolchain and locked dependencies locally, in Docker and in CI).
 
-Starting point (2026-11-12): GitHub remote `origin`, branches `main` + `dev`, no tags, no CI. Local Flutter 3.47.6 matches the Dockerfile's `FLUTTER_VERSION`. `pubspec.lock` is committed.
+Stages 0 and 1 are done (`v0.0.0`, `v0.1.0`). Their sections stay because the conventions still apply.
 
 ### Collaboration protocol
 
-The full list of working rules is in [`.claude/dev_rules.md`](../dev_rules.md).
-
-- **The user owns every git write**: branches, commits, pushes, PRs, merges, tags, branch protection, GitHub releases. Claude only reads git state (`status`, `diff`, `log`), leaves changes uncommitted, and supplies commands and messages to paste.
-- **Every slice ends with a change summary** in chat and in `.claude/specs/REVIEW.md` (overwritten each slice):
-  1. **What & why**: 2–3 lines tying the slice to its spec section and acceptance criteria.
-  2. **Files changed**: clickable paths grouped by layer (models / repositories / view models / widgets / rules / tests / config), one line each on what changed.
-  3. **What to look for**: the 2–5 places that most need human eyes (rules, data writes, tricky logic) as `file:line`, plus anything uncertain.
-  4. **How to verify**: exact commands and manual steps with expected results, and anything that could not be verified.
-  5. **Proposed commit message**: Conventional Commits, module-id scope.
-  6. **PR handoff**: a quick breakdown of the work, a suggested PR title and description, and a suggested `--head` branch name.
-- **Every stage end** adds a draft PR title and body for `dev` → `main` to `REVIEW.md`: what the stage delivers, acceptance criteria checked off, rules/data notes, and a rollback note. It also gives the exact version-bump and tag commands.
-- The next slice starts only after the user has reviewed and committed the current one, so each commit maps to one reviewed summary.
+See [WORKFLOW.md](WORKFLOW.md). In short: agents plan, build, review and merge into `dev`. The developer approves specs, owns `main` and releases, and gets a short [brief](WORKFLOW.md#the-brief) when a step needs them.
 
 ### Stage 0: Baseline
 
@@ -295,9 +292,9 @@ One PR to `dev`, before any feature code.
 - **Locked deps**: CI runs `flutter pub get --enforce-lockfile`.
 - **CI** (`.github/workflows/ci.yml`), on every PR and on pushes to `dev`/`main`, job `flutter`: `subosito/flutter-action` (`flutter-version-file: pubspec.yaml`, cache on) → `pub get --enforce-lockfile` → format check → `flutter analyze` → `flutter test` → `flutter build web --release`.
 - **Local = CI**: the `test` service in `docker-compose.yml` runs the same commands.
-- **Branch model**: `main` holds released stages only. `dev` is integration. Work happens on short-lived `feat/<module-id>-<slug>` branches off `dev`.
-- **Commits**: Conventional Commits scoped by module id (`feat(inventory): consume item`, `docs(spec): …`, `ci: …`). Feature PRs are **squash-merged** into `dev` (one revertable commit per slice). `dev` → `main` uses a **merge commit** per stage.
-- **Branch protection** (the user sets this in GitHub): on `main` and `dev`, require a PR, require the CI checks to pass, and block force-push and deletion.
+- **Branch model**: `main` holds released stages only. `dev` is integration. Work happens on short-lived `feat/<module-id>-<lane>` branches off `dev`. A stage is released from `release/v0.<stage>.0`, cut from `dev`, so `dev` can move on while the release waits for the developer.
+- **Commits**: Conventional Commits scoped by module id (`feat(inventory): consume item`, `docs(spec): …`, `ci: …`). Feature PRs are **squash-merged** into `dev` (one revertable commit per lane). `release/v0.<stage>.0` → `main` uses a **merge commit** per stage.
+- **Branch protection** (rulesets `Dev PR` and `Main PR`, set by the developer): on `main` and `dev`, require a PR, require the CI checks to pass, and block force-push and deletion.
 
 Acceptance:
 - [x] A trivial PR to `dev` runs CI, and CI is green. *(PR #2 into `dev`, green.)*
@@ -311,8 +308,8 @@ Delivered inside `app-foundation`.
 
 - **Firebase Emulator Suite** (auth + firestore) in `firebase/`, project id `demo-fridge`. The `demo-` prefix means emulator runs can never reach real Firebase. `firebase-tools` and `@firebase/rules-unit-testing` are locked in `firebase/package-lock.json`. The Node version is in `.nvmrc`.
 - **App ↔ emulator**: `--dart-define=USE_EMULATOR=true` connects Auth (9099) and Firestore (8085) to `localhost` everywhere, with the plugins' Android host mapping off. It runs a named Firebase app on project `demo-fridge`, so the app, the seed and the Emulator UI share one namespace. (Overriding the default app's project doesn't work: on Android it comes from `google-services.json`.) On Android (phone or AVD), `adb reverse tcp:9099 tcp:9099` and `adb reverse tcp:8085 tcp:8085` forward both ports over USB. The emulators stay on `localhost`, never `0.0.0.0`.
-- **Seed data**: committed in `firebase/seed/` and loaded with `--import`, so every dev and test session starts from the same state. It has two users in one household and a few items per section.
-- **Prod**: one real Firebase project, which the user creates and connects via `flutterfire configure --platforms=android,web`. There's no staging project in v1; adding one needs approval first.
+- **Seed data**: committed in `firebase/seed/` and loaded with `--import`, so every dev and test session starts from the same state. It has two users with profiles today. Each module's join step adds its own data: one shared household, then a few items per section.
+- **Prod**: one real Firebase project, `fridge-food-managing`, which the developer created and connected via `flutterfire configure --platforms=android,web`. There's no staging project in v1; adding one needs approval first.
 - **CI job `rules`**: `actions/setup-node` (`node-version-file: firebase/.nvmrc`) + `actions/setup-java` (21) → `npm ci` → `npm test` (in `firebase/`).
 
 Acceptance:
@@ -324,14 +321,21 @@ Acceptance:
 
 The order is `identity` → `households` → `inventory` → `grocery-list` → `restock-suggestions` ∥ `recipes` → `recipe-discovery`.
 
-1. The user creates `feat/<module-id>-<slice>` off `dev` (Claude provides the command).
-2. The module spec is reviewed, then a plan and tasks (`.claude/tasks/plan.md`, `.claude/tasks/todo.md`) are approved.
-3. Claude implements one small slice that passes the quality gate, then writes the `REVIEW.md` summary. The user reviews and commits.
-4. The user opens a PR → `dev`, CI is green, Claude can run `/review` on request, and the user squash-merges.
-5. When the module is done, Claude bumps `version: 0.<stage>.0+<build>` in `pubspec.yaml` and drafts the stage PR and tag commands. The user merges `dev` → `main` and tags `v0.<stage>.0` (annotated).
-6. Release from the tag (ask first, every time, until automated): deploy rules and indexes → deploy web → build the Android release APK from the tag and attach it to a GitHub Release (the user publishes it).
+Each stage follows the [stage loop](WORKFLOW.md#the-stage-loop): plan → contract PR → parallel lanes → join → close → release candidate. The next stage starts on `dev` without waiting for the release. Stages 6 and 7 run side by side; if they close together, one release, `v0.7.0`, covers both.
 
-### Release & rollback
+### Release
+
+Built in Stage 2 (Tasks 15 and 16) and used from `v0.2.0` on. The developer's click on the `production` run is the approval for that release and its rules deploy.
+
+1. The lead opens `release/v0.<stage>.0` → `main` with the acceptance criteria, rules and data notes, the [list of sensitive changes](SECURITY.md#working-on-a-public-repo) and a rollback note.
+2. The developer merges it with a merge commit, then tags `main` with an annotated `v0.<stage>.0` (message `v0.2.0: identity (Stage 2)`, and so on) and pushes the tag.
+3. `release.yml` checks that the tag matches `pubspec.yaml`, then waits for the developer's approval of the `production` run.
+4. The approved run builds and signs the APK, deploys the rules and indexes, and drafts a GitHub Release.
+5. The developer checks the draft (signer fingerprint, install, sign-in) and publishes it.
+
+The web app isn't deployed anywhere yet (see [Open Questions](#open-questions)).
+
+### Rollback
 
 - **Code**: `git revert <squash-commit>` on `dev`. To rebuild any stage exactly: `git checkout v0.N.0 && docker compose run --rm test`.
 - **Security rules**: redeploy `firebase/firestore.rules` from the previous tag. The rules history in the Firebase console is the backup path.
@@ -339,7 +343,6 @@ The order is `identity` → `households` → `inventory` → `grocery-list` → 
 - **Android**: rebuild the previous tag with a higher `+build` number (versionCode must always increase).
 - **Data**: schema changes are additive only, so older app versions keep working. Destructive migrations need approval first and a backup first.
 - **Backups**: Firestore scheduled backups need the Blaze plan (see [Open Questions](#open-questions)).
-- **Automated deploy** (later, ask first): a GitHub Action on `v*` tags deploys rules and hosting using a GitHub secret. Credentials are never committed.
 
 Skipped in v1: Dependabot, Crashlytics/monitoring, staging Firebase project, Play Store tracks, CHANGELOG file (annotated tags and generated GitHub release notes cover it).
 
@@ -375,9 +378,9 @@ Deferred problems, each with what triggers its fix. Delete an entry when its fix
 
 ### KI-3: The offline cache survives sign-out
 
-*Found 2026-11-19, while planning `identity`. Deferred to `households` (decided 2026-11-19).*
+*Found 2026-11-19, while planning `identity`. Deferred to `households` (decided 2026-11-19), where it is the `cache-wipe` lane and AC-HH-12.*
 
-- **Problem:** Firestore keeps its offline cache on the device after sign-out, since persistence is on for Android and web. While offline, the next person to sign in on the same device could read the previous user's cached docs. [dev_rules.md §9](../dev_rules.md#app-code) requires that sign-out doesn't leave them readable.
+- **Problem:** Firestore keeps its offline cache on the device after sign-out, since persistence is on for Android and web. While offline, the next person to sign in on the same device could read the previous user's cached docs. [SECURITY.md](SECURITY.md#app-code) requires that sign-out doesn't leave them readable.
 - **Impact now:** low. In Stage 2 the cache holds only `users/` and `usernames/` docs, which any signed-in user can read anyway.
 - **Fix, before `households` caches household data:**
   - On sign-out, call `terminate()` and then `clearPersistence()`.
@@ -386,11 +389,15 @@ Deferred problems, each with what triggers its fix. Delete an entry when its fix
 
 ## Open Questions
 
-1. **Seed recipes**: which ~10 starter recipes (EN + ES)? Claude will propose a list during `recipes` planning.
-2. ~~**Shelf-life defaults**~~: answered 2026-11-14. The table in [SPEC-app-foundation.md](SPEC-app-foundation.md#food-categories) is confirmed, with fruit defaulting to the cabinet.
-3. **Suggestion thresholds**: ≥3 purchases in 60 days, "expiring" = within 2 days, "expiring soon" badge = within 3 days. Tune after real use?
-4. **TheMealDB**: the free test key `1` is meant for development/education. Confirm the terms are acceptable for a personal app, and confirm web CORS during `recipe-discovery`.
-5. **Firebase project**: the user creates it (needs their Google account) and runs `flutterfire configure` before `app-foundation` can finish.
-6. **Web hosting**: Firebase Hosting (recommended, has rollback) vs self-hosted nginx?
-7. **Backups**: enable the Blaze plan (≈ cents/month) for scheduled Firestore backups before real data matters?
-8. **Branch protection**: the user applies it in GitHub during Stage 0.
+Answered:
+- **Shelf-life defaults** (2026-11-14): the table in [SPEC-app-foundation.md](SPEC-app-foundation.md#food-categories), with fruit defaulting to the cabinet.
+- **Firebase project** and **branch protection**: both set up.
+- **Starter recipes, suggestion thresholds and every module's open question** (2026-12-22): the proposed defaults, now written into each module spec.
+
+Still the developer's to decide. None blocks work before the point named:
+
+| Question | Recommendation | Needed by |
+|---|---|---|
+| **Web hosting**: Firebase Hosting or self-hosted nginx? | Firebase Hosting: free tier, release history, one-click rollback | before anyone uses the web version outside this machine |
+| **Backups**: turn on the Blaze plan (≈ cents/month) for scheduled Firestore backups? | Yes, with a budget alert | before the household keeps real data in it |
+| **TheMealDB terms**: is the free test key fine for a personal app? | The `recipe-discovery` service lane reads the terms and reports; only an unclear answer comes to the developer | `recipe-discovery` |

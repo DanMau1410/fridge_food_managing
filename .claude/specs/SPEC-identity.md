@@ -1,7 +1,7 @@
 # Module Spec: `identity`
 
 > Depends on: `app-foundation` · Used by: `households` and every household-scoped module · Delivery: Stage 2
-> Status: approved · open questions answered 2026-11-19
+> Status: approved · open questions answered 2026-11-19 · in progress, see [todo.md](../tasks/todo.md)
 
 ## Objective
 
@@ -12,7 +12,7 @@ Let each person have their own account (email/password or Google) and a unique u
 **In**
 - `lib/config/dependencies.dart` (moved here from `app-foundation`): the `MultiProvider` that registers this module's repositories and view models. Later modules extend it.
 - Sign up and sign in with email + password. The minimum password length is Firebase's default, **6 characters**. The app checks it at sign-up, so the message is localized and shows before any call.
-- Sign in with Google: popup on web, `signInWithProvider` on Android.
+- Sign in with Google: popup on web; on Android, the system account picker (`google_sign_in_android`), whose ID token signs in to Firebase.
 - Password reset email.
 - Sign out.
 - **Auth gate** in front of the shell:
@@ -29,7 +29,7 @@ Let each person have their own account (email/password or Google) and a unique u
 - **Account screen** section:
   - shows username, display name (with an edit action) and email
   - a Sign out button. Sign out first pops back to the first route, so no screen stays above Sign-in, then signs out.
-  - The offline cache isn't wiped yet: see [KI-3](SPEC.md#ki-3-the-offline-cache-survives-sign-out).
+  - The offline cache isn't wiped yet: see [KI-3](SPEC.md#ki-3-the-offline-cache-survives-sign-out). `households` adds the wipe (AC-HH-12).
 
 **Out:** changing a username, deleting an account, email verification enforcement, other providers (Apple, phone).
 
@@ -40,7 +40,7 @@ Let each person have their own account (email/password or Google) and a unique u
 | `users/{uid}` | `username`, `displayName`, `householdId?` | `householdId` is written by `households` |
 | `usernames/{username}` | `uid` | Doc id = lowercased username; this is the uniqueness lock |
 
-**Classification** (see [dev_rules.md §9](../dev_rules.md#personal-data))
+**Classification** (see [SECURITY.md](SECURITY.md#personal-data))
 
 | Data | Class | Stored in | Purpose | Deleted by |
 |---|---|---|---|---|

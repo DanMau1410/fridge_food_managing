@@ -105,7 +105,7 @@ No user-visible feature yet beyond the empty, navigable shell.
 
 - Create the Firebase project, enable Auth (Email/Password + Google) and Firestore.
 - Run `flutterfire configure --platforms=android,web`.
-- Optional for Android Google sign-in later: add the debug SHA-1/SHA-256.
+- For Android Google sign-in (`identity` on): add the debug SHA-1/SHA-256. The account picker needs it even against the emulators.
 
 ## Open questions
 

@@ -1,7 +1,7 @@
 # Module Spec: `recipes`
 
 > Depends on: `inventory`, `grocery-list` · Used by: `recipe-discovery` · Delivery: Stage 7 (in parallel with `restock-suggestions`)
-> Status: draft, awaiting review
+> Status: approved 2026-12-22 with the proposed defaults
 
 ## Objective
 
@@ -22,7 +22,7 @@ Give the household a recipe book: their own recipes plus a small starter set. Ea
 - **Recipe form** (create/edit):
   - title (required, ≤ 80 chars); servings (optional, 1–50); steps (multiline text)
   - ingredients (≥ 1): name (required, autocomplete); quantity (optional, > 0 if given); unit (required when a quantity is given); optional flag; note (optional, e.g. "finely chopped" or an imported measure)
-- **Starter set**: about 10 recipes bundled in `assets/seed_recipes.json` with English and Spanish text.
+- **Starter set**: 10 recipes (omelette, fried rice, pasta with tomato sauce, lentil soup, chicken & rice, salad, pancakes, guacamole, stir-fried vegetables, tuna sandwich), written for this app and bundled in `assets/seed_recipes.json` with English and Spanish text.
   - The first time any member opens Recipes, a **transaction** checks `households/{hid}.recipesSeeded`. If it isn't true, the transaction copies the seeds (in that member's app language, `source: seed`) and sets the flag.
   - Seeded recipes are ordinary household recipes: they can be edited and deleted.
   - If the device is offline the transaction fails silently and is retried on the next open.
@@ -48,7 +48,7 @@ For each ingredient, using `onHand(itemKey, unit)` from `inventory`:
 
 **Add to list** (calls `GroceryRepository.addAll`, `source: recipe`, merge rule applies):
 - **Add missing** adds every required ingredient that is short (shortfall quantity) or missing (full quantity).
-- **Add all** adds every required ingredient at full quantity.
+- **Add all** adds every required ingredient at full quantity. Optional ones aren't included; each has its own **+**.
 - An ingredient with no quantity is added as 1 pcs.
 - Each item's category is the one last used for that `itemKey` in inventory or history, else Other.
 - After adding, a snackbar says "Added N items to Groceries".
@@ -92,7 +92,7 @@ Fixture recipe "Fried rice", which needs:
 5. **AC-RC-5**: Sort *A–Z* orders by title (case- and accent-insensitive). Sort *Availability* lists Can cook recipes first, then Missing 1, Missing 2, …
 6. **AC-RC-6**: *Show: Can cook now* hides every recipe with Missing ≥ 1.
 7. **AC-RC-7**: Selecting the chips [eggs, rice] shows only recipes containing both. Adding [salmon] narrows the list further. Clearing shows everything.
-8. **AC-RC-8**: The first open of Recipes by a member using Spanish creates the ~10 seed recipes in Spanish and sets `recipesSeeded = true`. Later opens, or two members opening at the same time, create no duplicates.
+8. **AC-RC-8**: The first open of Recipes by a member using Spanish creates the 10 seed recipes in Spanish and sets `recipesSeeded = true`. Later opens, or two members opening at the same time, create no duplicates.
 9. **AC-RC-9**: Saving with an empty title, zero ingredients, a quantity ≤ 0, or a quantity without a unit is blocked with field messages.
 10. **AC-RC-10**: Member B sees A's create, edit and delete within ~2 s. Deleting asks for confirmation first.
 11. **AC-RC-11**: All UI text is in EN and ES. Seed content is in the language used at seeding time.
@@ -107,7 +107,21 @@ Fixture recipe "Fried rice", which needs:
 - `test/ui/recipes/*_test.dart`: form validation (AC-RC-9), badges, dropdowns, EN/ES.
 - `firebase/test/recipes.test.js`: AC-RC-12.
 
+## Build lanes
+
+Rules for running these: [WORKFLOW.md](WORKFLOW.md#parallel-lanes). The lead does the contract first and the join last; the lanes between them run at the same time. This whole module also runs beside `restock-suggestions`: the two rules lanes take turns, and the lead merges both contracts first.
+
+| Lane | Owns | Covers | Can start |
+|---|---|---|---|
+| **contract** (lead) | `lib/domain/models/recipe.dart`; `RecipeRepository`, `recipe_availability.dart` and `recipe_filter.dart` signatures; arb strings; the asset entry in `pubspec.yaml` | — | once the `inventory` and `grocery-list` contracts are on `dev`; the model and the pure signatures can land earlier, after the `inventory` contract (all but `groceryItemsFor`, which needs `GroceryItem`) |
+| **starter set** | `assets/seed_recipes.json`, `test/assets/seed_recipes_test.dart` | seed content in EN and ES | any time; the test's parsing part waits for the contract |
+| **domain** | `lib/domain/recipe_availability.dart`, `recipe_filter.dart` and their tests | AC-RC-1 to 7 (logic) | after the contract |
+| **rules + repository** | `firebase/firestore.rules`, `firebase/test/recipes.test.js`, `lib/data/repositories/recipe_repository.dart` and its test | AC-RC-8, 12 | once `grocery-list` rules are on `dev` |
+| **ui** | `lib/ui/recipes/**`, `test/ui/recipes/**` | AC-RC-1 to 7 (display), 9, 10, 11 | after the contract |
+| **join** (lead) | the Recipes tab in `AppShell`, seeding on first open | AC-RC-4, 8, 10 end to end | last |
+
 ## Open questions
 
-- Which ~10 starter recipes? I'll propose a list of everyday dishes with common ingredients (e.g. omelette, fried rice, pasta with tomato sauce, lentil soup, chicken & rice, salad, pancakes, guacamole, stir-fried vegetables, tuna sandwich) for approval during planning.
-- Should *Add all* also include optional ingredients? Proposed: no; each optional ingredient has its own +.
+None. Answered 2026-12-22:
+- The 10 starter recipes are the ones listed in Scope.
+- *Add all* leaves out optional ingredients.
