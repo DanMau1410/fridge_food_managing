@@ -102,7 +102,7 @@ jobs:
           name: apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30 # as long as an approval can wait
 
   # npm code runs here: no signing key, no write access to the repo.
   deploy:
