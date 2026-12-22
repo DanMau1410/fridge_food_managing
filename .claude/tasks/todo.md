@@ -13,7 +13,7 @@
 | 20. Language and width check | lead | A | S | done (with its fix) |
 | 21. Setup brief for the release | lead | A | S | sent; [waiting](NEEDS-YOU.md) |
 | 12. Google on the phone | developer | 18 | | done 2026-12-22 |
-| [Checkpoint B](#checkpoint-b-ready-to-close) | lead | 15, 16, 20, 21 | | open |
+| [Checkpoint B](#checkpoint-b-ready-to-close) | lead | 15, 16, 20, 21 | | done |
 | 17. Version and dependencies | lead | B | S | done with this file |
 | 22. Stage-end checks | lead + reviewer | 17 | S | open |
 | 23. Release candidate | lead | 22 | S | open |
@@ -162,9 +162,9 @@ The code lands with Task 18. Web was checked by the developer on 2026-11-24.
 
 ## Checkpoint B: ready to close
 
-- [ ] Tasks 15, 16 and 20 are on `dev`, and CI on `dev` is green
-- [ ] the setup brief has been sent
-- [ ] `flutter build apk --release` works on `dev` without `key.properties`. CI doesn't build Android, so nothing else would catch it
+- [x] Tasks 15, 16 and 20 are on `dev` (#18, #19), and CI on `dev` is green
+- [x] the setup brief has been sent
+- [x] `flutter build apk --release` works on `dev` without `key.properties` (2026-12-22, signer `CN=Android Debug`). CI doesn't build Android, so nothing else would catch it
 
 ---
 
