@@ -62,14 +62,17 @@ flutter_*.png
 **/windows/flutter/generated_plugin_registrant.*
 **/windows/flutter/generated_plugins.cmake
 
-# Per-slice change summary for review (SPEC.md > Collaboration protocol)
+# Retired review handoff file; kept so a local copy never gets committed
 .claude/specs/REVIEW.md
+
+# Lane agents' checkouts
+.claude/worktrees/
 
 # Firebase rules/emulator tooling (firebase/package.json) and the Firebase CLI cache
 firebase/node_modules/
 .firebase/
 
-# Secrets and key material, anywhere in the repo (dev_rules.md §9)
+# Secrets and key material, anywhere in the repo (.claude/specs/SECURITY.md)
 key.properties
 *.jks
 *.keystore

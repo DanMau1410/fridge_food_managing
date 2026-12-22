@@ -4,35 +4,106 @@ Open steps only you can do. Agents add a brief here when one comes up and remove
 
 ---
 
-## 1. Try Google sign-in on your phone
+## 1. Release setup, once: signing key, GitHub environment, deploy identity
 
-**Being built:** Stage 2, `identity`. On Android, "Continue with Google" now opens the system account picker instead of a browser. The code and its tests are done.
-**Why you:** it changes the real Firebase project, and the last tap signs in with your own Google account.
-**Waiting on it:** the `v0.2.0` release into `main`. **Carrying on with:** everything else, so this isn't urgent.
+**Being built:** the release workflow (Tasks 15 and 16). **Why you:** signing keys, repo settings and the real Google Cloud project are yours.
+**Waiting on it:** the `v0.2.0` release. **Carrying on with:** everything else.
 
-**Steps**
+**A. Release key** (local terminal). Pick a password of **letters and digits only**.
 
-1. Register this computer's debug key with Firebase (SHA-1, then SHA-256). These are public fingerprints, not secrets.
+```bash
+mkdir -p ~/keys
+```
 
-   ```bash
-   cd ~/Projects/fridge_food_managing/firebase && npx firebase apps:android:sha:create 1:868015333907:android:240a5dcaa3c70bc49395e6 0944db6cb3fd5e0ef3626e978aa3a59dcbe5e367 --project prod
-   ```
+```bash
+keytool -genkeypair -keystore ~/keys/fridge-upload.jks -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 10000 -alias upload -dname "CN=Fridge Food Managing"
+```
 
-   ```bash
-   cd ~/Projects/fridge_food_managing/firebase && npx firebase apps:android:sha:create 1:868015333907:android:240a5dcaa3c70bc49395e6 c69f83fbb00ce3a3b8d39073fc05319042218ead18c5faae6e7e2bf1fd3f1d33 --project prod
-   ```
+```bash
+keytool -list -v -keystore ~/keys/fridge-upload.jks -alias upload | grep -E 'SHA1:|SHA256:'
+```
 
-   You should see a green check after each.
+You should see the SHA1 and SHA256 fingerprints. **Now save `~/keys/fridge-upload.jks` and its password in your password manager.** If both are lost, installed apps can never be updated.
 
-2. Connect the phone over USB with USB debugging on, and reply `phone connected`. I'll start the emulators, install the app and open it.
+**B. GitHub environment** (local terminal). Each prints JSON or a ✓.
 
-3. When I say it's ready, tap **Continue with Google** and pick an account. You should land on **Choose a username** with your Google name filled in. The account goes only to the emulator on this computer.
+```bash
+echo '{"reviewers":[{"type":"User","id":111515316}],"prevent_self_review":false,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' | gh api -X PUT repos/DanMau1410/fridge_food_managing/environments/production --input -
+```
 
-**Then reply:** what you saw. If the picker closes and nothing happens, say so; I'll read the reason from the log.
+```bash
+gh api -X POST repos/DanMau1410/fridge_food_managing/environments/production/deployment-branch-policies -f name=main -f type=branch
+```
+
+```bash
+gh api -X POST repos/DanMau1410/fridge_food_managing/environments/production/deployment-branch-policies -f name='v*' -f type=tag
+```
+
+```bash
+base64 -w0 ~/keys/fridge-upload.jks | gh secret set ANDROID_KEYSTORE_BASE64 --env production --repo DanMau1410/fridge_food_managing
+```
+
+It asks for the password; type it at the prompt:
+
+```bash
+gh secret set ANDROID_KEYSTORE_PASSWORD --env production --repo DanMau1410/fridge_food_managing
+```
+
+```bash
+gh variable set GCP_WIF_PROVIDER --env production --repo DanMau1410/fridge_food_managing --body projects/868015333907/locations/global/workloadIdentityPools/github/providers/github
+```
+
+```bash
+gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --env production --repo DanMau1410/fridge_food_managing --body firebase-deploy@fridge-food-managing.iam.gserviceaccount.com
+```
+
+**C. Google Cloud**, in [Cloud Shell](https://shell.cloud.google.com) (not your terminal). No billing needed.
+
+```bash
+gcloud config set project fridge-food-managing
+```
+
+```bash
+gcloud services enable iam.googleapis.com cloudresourcemanager.googleapis.com iamcredentials.googleapis.com sts.googleapis.com serviceusage.googleapis.com
+```
+
+```bash
+gcloud iam service-accounts create firebase-deploy --display-name="Firebase rules deploy"
+```
+
+Wait a minute before the next one. If it says the account doesn't exist, run it again.
+
+```bash
+for role in roles/firebaserules.admin roles/datastore.indexAdmin roles/serviceusage.serviceUsageConsumer; do gcloud projects add-iam-policy-binding fridge-food-managing --member=serviceAccount:firebase-deploy@fridge-food-managing.iam.gserviceaccount.com --role=$role --condition=None; done
+```
+
+```bash
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+```
+
+```bash
+gcloud iam workload-identity-pools providers create-oidc github --location=global --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.environment=assertion.environment" --attribute-condition="assertion.repository_id == '1407379470' && assertion.environment == 'production'"
+```
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding firebase-deploy@fridge-food-managing.iam.gserviceaccount.com --role=roles/iam.workloadIdentityUser --member=principalSet://iam.googleapis.com/projects/868015333907/locations/global/workloadIdentityPools/github/attribute.repository_id/1407379470
+```
+
+**D. Firebase console** (project `fridge-food-managing`)
+
+1. Authentication → Sign-in method: **Email/Password** and **Google** enabled, with a support email.
+2. Authentication → Settings → User actions: **Email enumeration protection** on.
+3. Project settings → the Android app → Add fingerprint: the release SHA1 and SHA256 from step A.
+
+**E. Before the APK is public** (check; change only what's open)
+
+- [Google Cloud → Credentials](https://console.cloud.google.com/apis/credentials?project=fridge-food-managing): the Android API key is restricted to package `com.danmau1410.fridge_food_managing` with both SHA-1s (release, and debug `09:44:DB:6C:B3:FD:5E:0E:F3:62:6E:97:8A:A3:A5:9D:CB:E5:E3:67`). The web key's referrers are these four only: `localhost`, `localhost/*`, `fridge-food-managing.firebaseapp.com`, `fridge-food-managing.firebaseapp.com/*`. If you change them, try a web sign-in afterwards.
+- Authentication → Settings: authorized domains hold nothing you don't know; note the password policy.
+
+**Then reply:** `done`. I'll check the environment, the names and the fingerprints with read-only calls.
 
 ---
 
 ## Coming up (nothing to do yet)
 
-- **Release setup, once:** create the signing key, the GitHub `production` environment and the Google Cloud deploy identity. The brief comes with exact commands when the release workflow is merged (Tasks 15 and 16).
 - **Release `v0.2.0`:** merge the release PR into `main`, tag it, approve the run, check the draft and publish (Checkpoint 4).

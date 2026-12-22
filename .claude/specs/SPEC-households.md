@@ -50,7 +50,7 @@ Group people who share food: one household per user. Everyone in it sees and edi
     - `memberIds` loses exactly the caller (leave), and the old size was > 1.
   - **update by a non-member (join)**: only `memberIds` changes, and it gains exactly `auth.uid`. An invite `invites/{hid}_{auth.uid}` must exist, and the caller's `users.householdId` must be null.
   - **delete**: denied.
-- `households/{hid}/{document=**}`: read and write if `isMember(hid)`. Owning modules add field validation.
+- **Collections under `households/{hid}/`**: this module opens none, and there is no `{document=**}` grant (decided 2026-12-22). Firestore allows a request if any matching rule does, so a blanket grant would switch off every narrower check, including the ones above. Each owning module adds a `match` for its own collection: read if `isMember(hid)`, and each kind of write if `isMember(hid)` plus that module's validation. Until then the collection is denied to everyone.
 - `invites/{id}`:
   - **create**:
     - `id == householdId + "_" + toUid`
@@ -92,6 +92,7 @@ class HouseholdRepository {
 9. **AC-HH-9**: The last remaining member cannot leave: the button is disabled with an explanation.
 10. **AC-HH-10**: Rules (emulator):
     - a non-member cannot get the household or read/write any doc under `households/{hid}/**`
+    - a member cannot delete the household, or read or write a collection under it that no module has opened
     - a non-member without an invite cannot add themselves to `memberIds`
     - an invitee cannot add anyone other than themselves, or change `name`
     - a member cannot remove another member
