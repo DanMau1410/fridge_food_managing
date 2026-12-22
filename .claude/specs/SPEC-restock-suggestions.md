@@ -1,7 +1,7 @@
 # Module Spec: `restock-suggestions`
 
 > Depends on: `inventory`, `grocery-list` · Used by: — · Delivery: Stage 6 (in parallel with `recipes`)
-> Status: draft, awaiting review
+> Status: approved 2026-12-22 with the proposed defaults
 
 ## Objective
 
@@ -37,9 +37,11 @@ Thresholds (3 purchases, 60 days, 2 days) are constants in `lib/config/`.
 
 | Path | Fields |
 |---|---|
-| `households/{hid}/stockLevels/{itemKey}` | `name`, `category`, `minQuantity` (> 0), `unit` |
+| `households/{hid}/stockLevels/{id}` | `name`, `category`, `minQuantity` (> 0), `unit` |
 
-Doc id = `itemKey`, so there is one minimum per item. **Rules**: on top of `isMember`, the doc id must equal `itemKey(name)` as written (checked by the client; rules check that the field types are valid and `minQuantity > 0`).
+The doc id is made from the item key, so there is one minimum per item: `'k_' + Uri.encodeComponent(itemKey(name))`. The raw key can't be used, because Firestore refuses ids that contain `/` or are `.` or `..`, and people do type names like "half/half". Only `StockLevelRepository` builds or reads ids; everything else uses `itemKey`.
+
+**Rules** (on top of `isMember`): valid field types, enum values and `name` length as in `inventory`, and `minQuantity > 0`. Rules can't recompute `itemKey`, so the client guarantees that id and name match.
 
 ## Interface
 
@@ -75,7 +77,7 @@ All dates assume today = 2026-11-12.
 8. **AC-RS-8**: Eggs match both rules → one suggestion with both reasons, using the below-minimum quantity.
 9. **AC-RS-9**: With Spinach (vegetables), Chips (snacks) and Salmon (fish) suggested, the order is Salmon, Spinach, Chips (healthy A–Z, then the rest). *Healthy only* hides Chips.
 10. **AC-RS-10**: Tapping Add on Eggs adds it to the grocery list with `source: suggestion` (merge rule applies), and it disappears from suggestions within ~2 s. Add all adds every visible suggestion in one batch.
-11. **AC-RS-11**: Minimum stock screen: creating, editing and deleting a level updates the suggestions live. A min quantity ≤ 0 is rejected.
+11. **AC-RS-11**: Minimum stock screen: creating, editing and deleting a level updates the suggestions live. A min quantity ≤ 0 is rejected. A level for "half/half" can be saved, edited and deleted.
 12. **AC-RS-12**: All texts, including the reasons, are in EN and ES. Rules: a non-member is denied; `minQuantity ≤ 0` is denied.
 
 ## Tests
@@ -85,7 +87,20 @@ All dates assume today = 2026-11-12.
 - `test/ui/suggestions/*_test.dart`: panel rendering, Healthy only toggle, Add/Add all calls (AC-RS-10), EN/ES.
 - `firebase/test/stock_levels.test.js`: AC-RS-12 rules.
 
+## Build lanes
+
+Rules for running these: [WORKFLOW.md](WORKFLOW.md#parallel-lanes). The lead does the contract first and the join last; the lanes between them run at the same time. This whole module also runs beside `recipes`: the two rules lanes take turns, and the lead merges both contracts first.
+
+| Lane | Owns | Covers | Can start |
+|---|---|---|---|
+| **contract** (lead) | `lib/domain/models/stock_level.dart`, `suggestion.dart`; `StockLevelRepository` and `computeSuggestions` signatures; thresholds in `lib/config/`; arb strings | — | once the `grocery-list` contract is on `dev` |
+| **domain** | `lib/domain/suggestions.dart` and its test | AC-RS-1 to 9 | after the contract |
+| **rules + repository** | `firebase/firestore.rules`, `firebase/test/stock_levels.test.js`, `lib/data/repositories/stock_level_repository.dart` and its test | AC-RS-11 (writes), 12 | once `grocery-list` rules are on `dev` |
+| **ui** | `lib/ui/suggestions/**`, `test/ui/suggestions/**` | AC-RS-9 (toggle), 10, 11, 12 (texts) | after the contract |
+| **join** (lead) | the panel in the Groceries header, "Set minimum…" in the inventory item menu, seed levels | AC-RS-10, 11 end to end | last |
+
 ## Open questions
 
-- Thresholds (3 purchases / 60 days / 2 days): keep them as proposed?
-- Should there be a way to say "stop suggesting this" (snooze/ignore)? Out of scope unless requested.
+None. Answered 2026-12-22:
+- Thresholds: 3 purchases, 60 days, 2 days.
+- No "stop suggesting this" in v1.

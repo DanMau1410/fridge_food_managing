@@ -1,7 +1,7 @@
 # Module Spec: `grocery-list`
 
 > Depends on: `households`, `inventory` · Used by: `restock-suggestions`, `recipes` (add to list) · Delivery: Stage 5
-> Status: draft, awaiting review
+> Status: approved 2026-12-22 with the proposed defaults
 
 ## Objective
 
@@ -18,7 +18,7 @@ One live grocery list per household for the next shopping trip. Members add item
   - Header area reserved for `restock-suggestions` (that module fills it).
 - **Add item**: name (required, autocomplete from known names), category (defaults to the category last used for that `itemKey`, else Other), quantity + unit (default 1 pcs).
   - **Merge rule**: if an *unchecked* item with the same `itemKey` and a convertible unit exists, its quantity is increased instead of creating a duplicate.
-- **Finish trip** button (enabled when ≥ 1 item is checked):
+- **Finish trip** button (enabled when ≥ 1 item is checked). It moves every checked item, whoever checked it:
   - Opens a confirmation sheet listing the checked items with their default location and expiry.
   - On confirm, **one batch** does all of this for each checked item:
     - creates an inventory lot (bought today, location and expiry from category defaults) via `InventoryRepository.addToBatch`, which also writes `purchased` history
@@ -50,6 +50,7 @@ class GroceryRepository {           // constructed with hid + InventoryRepositor
   Future<void> setChecked(String id, bool checked);
   Future<void> update(GroceryItem item);
   Future<void> delete(String id);
+  Future<void> restore(GroceryItem item);             // undo of delete: same id, no merge rule
   Future<int> finishTrip(List<GroceryItem> checked, DateTime today); // returns moved count
 }
 ```
@@ -78,12 +79,24 @@ class GroceryRepository {           // constructed with hid + InventoryRepositor
 - `test/domain/grocery_sort_test.dart`: sort and filter (AC-GL-3, AC-GL-4) as pure functions.
 - `test/ui/grocery/*_test.dart`: ordering of checked/unchecked items, chips, disabled Finish trip, EN/ES.
 - `firebase/test/grocery.test.js`: AC-GL-11.
-- Manual: two devices, simultaneous checks (AC-GL-6), airplane mode (AC-GL-7).
+- Simultaneous checks and offline (AC-GL-6, 7): two browser sessions against the emulators. Then web + Android with airplane mode when the phone is connected.
 
 ## Known v1 limit
 
 `shortcut:` if two members tap Finish trip at the same moment, both batches may add the same items to the inventory. Upgrade to a transaction (which requires being online) if this happens in practice.
 
+## Build lanes
+
+Rules for running these: [WORKFLOW.md](WORKFLOW.md#parallel-lanes). The lead does the contract first and the join last; the lanes between them run at the same time.
+
+| Lane | Owns | Covers | Can start |
+|---|---|---|---|
+| **contract** (lead) | `lib/domain/models/grocery_item.dart`; `GroceryRepository` and `grocery_sort.dart` signatures; arb strings | — | once `inventory` is on `dev` |
+| **rules** | `firebase/firestore.rules`, `firebase/test/grocery.test.js` | AC-GL-11 | once `inventory` rules are on `dev` |
+| **domain + repository** | `lib/domain/grocery_sort.dart`, `lib/data/repositories/grocery_repository.dart` and their tests | AC-GL-2, 3, 4, 8, 9 | after the contract |
+| **ui** | `lib/ui/grocery/**`, `test/ui/grocery/**`, with an empty header slot for suggestions | AC-GL-3, 4, 5, 9, 10 | after the contract |
+| **join** (lead) | the Groceries tab in `AppShell`, seed items | AC-GL-1, 6, 7, 8 end to end | last |
+
 ## Open questions
 
-- Should Finish trip move only the items *I* checked (useful when splitting up and finishing separately), or all checked items (proposed)?
+None. Answered 2026-12-22: Finish trip moves all checked items, not only the ones you checked.
