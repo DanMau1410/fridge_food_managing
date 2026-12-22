@@ -83,6 +83,8 @@ key.properties
 *service-account*.json
 *serviceAccount*.json
 *-firebase-adminsdk-*.json
+# Written by google-github-actions/auth in the release run
+gha-creds-*.json
 .env
 .env.*
 !.env.example

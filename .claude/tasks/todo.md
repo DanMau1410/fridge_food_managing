@@ -9,7 +9,7 @@
 | 18. Land Android Google sign-in | lead | — | M | done (#16) |
 | 19. README guide and `.gitignore` | lead | 18 | S | done with this file |
 | [Checkpoint A](#checkpoint-a-clean-base) | lead | 18, 19 | | done |
-| 15 + 16. Release pipeline | lane `ci/release` | A | M | open |
+| 15 + 16. Release pipeline | lane `ci/release` | A | M | done with this file |
 | 20. Language and width check | lead | A | S | done (with its fix) |
 | 21. Setup brief for the release | lead | A | S | sent; [waiting](NEEDS-YOU.md) |
 | 12. Google on the phone | developer | 18 | | done 2026-12-22 |
@@ -82,9 +82,9 @@ One lane, `ci/release`, does Tasks 15 and 16 in one PR. The spec side is already
      7. `gh release create "$TAG" --draft --verify-tag --generate-notes`, attaching the APK renamed `fridge-food-managing-$TAG.apk`. `gh` needs `GH_TOKEN` from `github.token`, set on this step only
 
 **Done when**
-- [ ] locally, with a throwaway keystore outside the repo and a temporary `key.properties`: the release APK's signer is the throwaway cert. Without the file it's the debug cert, and step 5's check refuses it. The temporary file is deleted afterwards
-- [ ] the `check` logic, run locally, passes a matching tag on `main`, and refuses both a wrong version and a commit that is only on `dev`
-- [ ] no step echoes a secret, the empty-secret guard stops the build, and the keystore and `key.properties` are gone before Task 16's steps
+- [x] locally, with a throwaway keystore outside the repo and a temporary `key.properties`: the release APK's signer is the throwaway cert. Without the file it's the debug cert, and step 5's check refuses it. The temporary file is deleted afterwards
+- [x] the `check` logic, run locally, passes a matching tag on `main`, and refuses both a wrong version and a commit that is only on `dev`
+- [x] no step echoes a secret, the empty-secret guard stops the build, and the keystore and `key.properties` are gone before Task 16's steps
 
 **Files:** `android/app/build.gradle.kts`, `.github/workflows/release.yml`
 
@@ -98,13 +98,15 @@ In `release`, between the signer check and the draft, in this order:
 `id-token: write` on this job only. `firebase/README.md` gets a short note: rules reach `prod` through the release run, and how to roll them back ([SPEC.md › Rollback](../specs/SPEC.md#rollback)).
 
 **Done when**
-- [ ] the job's only Google credential comes from OIDC: no key file or token in any secret
-- [ ] the deploy runs only after a successful signer check and before the draft, so a failed deploy creates no draft
-- [ ] the security review has no open finding against the [plan's controls](plan.md#security)
+- [x] the job's only Google credential comes from OIDC: no key file or token in any secret
+- [x] the deploy runs only after a successful signer check and before the draft, so a failed deploy creates no draft
+- [x] the security review has no open finding against the [plan's controls](plan.md#security)
 
 Not verifiable before the first real tag: the Google login and the deploy itself. The PR says so.
 
 **Files:** `.github/workflows/release.yml`, `firebase/README.md`
+
+Evidence (2026-12-22): signer, secret-guard and `check` scripts run locally with a throwaway keystore and throwaway refs. Security review on the PR. Not run: anything on GitHub (`actionlint` unavailable), the Google login, the deploy, `gh release create`.
 
 ## Task 20: Language and width check (AC-ID-10, AC-AF-1)
 
@@ -205,7 +207,7 @@ Sent as one brief. Commands must not switch branches in the shared checkout, so 
 - [ ] the setup brief is done
 - [ ] merge the release PR into `main` with a merge commit, tag `v0.2.0` (annotated, `v0.2.0: identity (Stage 2)`), push the tag
 - [ ] approve the `production` run; it builds, deploys the rules and drafts the release
-- [ ] before publishing: the logged signer SHA-256 is the release key's; the APK installs on the phone; email and Google sign-in work against the real project. Uninstall the debug build first: Android refuses an update signed with a different key
+- [ ] before publishing: the signer SHA-256 of the **downloaded** APK is the release key's, not only the logged one (npm code runs between the check and the upload); the APK installs on the phone; email and Google sign-in work against the real project. Uninstall the debug build first: Android refuses an update signed with a different key
 - [ ] publish
 
 The lead then checks the tag, the run and the release with read-only calls. If the run fails, see the re-run row in the [plan's risks](plan.md#risks).
