@@ -196,7 +196,7 @@ A fix goes in its own `fix/…` PR, then the affected check runs again.
 
 - [x] `release/v0.2.0` is cut from the `dev` commit Task 22 checked. If anything merged since, rerun Task 22 first
 - [x] `flutter build apk --release` works on it
-- [ ] its PR into `main` is open and green. The description has the acceptance criteria with evidence, rules and data notes, a rollback note, Task 22's security findings, Task 17's dependency check, and the [list of sensitive changes](../specs/SECURITY.md#working-on-a-public-repo) since `v0.1.0`: workflows, `firestore.rules`, `build.gradle.kts` and dependency files
+- [x] its PR into `main` is open and green. The description has the acceptance criteria with evidence, rules and data notes, a rollback note, Task 22's security findings, Task 17's dependency check, and the [list of sensitive changes](../specs/SECURITY.md#working-on-a-public-repo) since `v0.1.0`: workflows, `firestore.rules`, `build.gradle.kts` and dependency files
 - [x] the Checkpoint 4 brief is in NEEDS-YOU.md
 
 Then `dev` is free: `households` rules and cache-wipe may merge.

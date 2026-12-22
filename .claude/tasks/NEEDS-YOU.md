@@ -111,6 +111,8 @@ gcloud iam service-accounts add-iam-policy-binding firebase-deploy@fridge-food-m
 
 **Why you:** `main`, tags, the production approvals and publishing are yours. **Don't tag before brief 1 is done:** without the `production` environment GitHub creates one with no reviewer.
 
+**If any step fails,** paste what you see and stop there. Never move the tag.
+
 **A. Merge the release PR** (a merge commit):
 
 ```bash
@@ -122,6 +124,12 @@ gh pr merge 21 --merge --repo DanMau1410/fridge_food_managing
 ```bash
 git -C ~/Projects/fridge_food_managing fetch origin
 ```
+
+```bash
+git -C ~/Projects/fridge_food_managing show origin/main:pubspec.yaml | grep '^version:'
+```
+
+It must print `version: 0.2.0+3`. If it doesn't, the merge didn't happen: don't tag.
 
 ```bash
 git -C ~/Projects/fridge_food_managing tag -a v0.2.0 origin/main -m "v0.2.0: identity (Stage 2)"
@@ -144,7 +152,7 @@ gh release download v0.2.0 --repo DanMau1410/fridge_food_managing --pattern '*.a
 ```
 
 ```bash
-keytool -exportcert -keystore ~/keys/fridge-upload.jks -alias upload | sha256sum
+keytool -exportcert -keystore ~/keys/fridge-upload.jks -alias upload -file ~/keys/fridge-upload.cer && sha256sum ~/keys/fridge-upload.cer
 ```
 
 The `SHA-256 digest` from apksigner and the second command's output must be the same 64 characters. If not, don't publish.
@@ -166,7 +174,5 @@ Sign up with email, then sign out and use Google with an account you haven't use
 ```bash
 gh release edit v0.2.0 --draft=false --repo DanMau1410/fridge_food_managing
 ```
-
-**If anything fails,** paste what you see and stop. Never move the tag.
 
 **Then reply:** `published`. I'll check the tag, the run and the release with read-only calls.
