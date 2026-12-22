@@ -15,9 +15,9 @@
 | 12. Google on the phone | developer | 18 | | done 2026-12-22 |
 | [Checkpoint B](#checkpoint-b-ready-to-close) | lead | 15, 16, 20, 21 | | done |
 | 17. Version and dependencies | lead | B | S | done with this file |
-| 22. Stage-end checks | lead + reviewer | 17 | S | open |
-| 23. Release candidate | lead | 22 | S | open |
-| [Checkpoint 4](#checkpoint-4-release-v020-developer). Release `v0.2.0` | developer | 12, 21's steps, 23 | | open |
+| 22. Stage-end checks | lead + reviewer | 17 | S | done |
+| 23. Release candidate | lead | 22 | S | done, [#21](https://github.com/DanMau1410/fridge_food_managing/pull/21) |
+| [Checkpoint 4](#checkpoint-4-release-v020-developer). Release `v0.2.0` | developer | 12, 21's steps, 23 | | **waiting: [briefs 1 and 2](NEEDS-YOU.md)** |
 | Early lanes | lanes | A | | [when there's capacity](#early-lanes) |
 
 ---
@@ -184,9 +184,9 @@ One PR, `chore/identity-close`:
 ## Task 22: Stage-end checks
 
 On `dev`, after Task 17:
-- [ ] a reviewer walks the security checklist over `git diff origin/main...origin/dev`, with no open finding, and both secret scans print nothing
-- [ ] every acceptance criterion in SPEC-identity is ticked with evidence, or listed as a developer step
-- [ ] `docker compose build test && docker compose run --rm test` is green, from a clean checkout
+- [x] a reviewer walks the security checklist over `git diff origin/main...origin/dev`, with no open finding, and both secret scans print nothing (2026-12-22; what it left for later is under Deferred findings)
+- [x] every acceptance criterion in SPEC-identity is ticked with evidence, or listed as a developer step (the table in [#21](https://github.com/DanMau1410/fridge_food_managing/pull/21))
+- [x] `docker compose build test && docker compose run --rm test` is green, from a clean checkout (185 tests and the web build; the two rules deny-tests added after it run in CI)
 
 A fix goes in its own `fix/…` PR, then the affected check runs again.
 
@@ -194,10 +194,10 @@ A fix goes in its own `fix/…` PR, then the affected check runs again.
 
 ## Task 23: Release candidate
 
-- [ ] `release/v0.2.0` is cut from the `dev` commit Task 22 checked. If anything merged since, rerun Task 22 first
-- [ ] `flutter build apk --release` works on it
-- [ ] its PR into `main` is open and green. The description has the acceptance criteria with evidence, rules and data notes, a rollback note, Task 22's security findings, Task 17's dependency check, and the [list of sensitive changes](../specs/SECURITY.md#working-on-a-public-repo) since `v0.1.0`: workflows, `firestore.rules`, `build.gradle.kts` and dependency files
-- [ ] the Checkpoint 4 brief is in NEEDS-YOU.md
+- [x] `release/v0.2.0` is cut from the `dev` commit Task 22 checked. If anything merged since, rerun Task 22 first
+- [x] `flutter build apk --release` works on it
+- [x] its PR into `main` is open and green. The description has the acceptance criteria with evidence, rules and data notes, a rollback note, Task 22's security findings, Task 17's dependency check, and the [list of sensitive changes](../specs/SECURITY.md#working-on-a-public-repo) since `v0.1.0`: workflows, `firestore.rules`, `build.gradle.kts` and dependency files
+- [x] the Checkpoint 4 brief is in NEEDS-YOU.md
 
 Then `dev` is free: `households` rules and cache-wipe may merge.
 
