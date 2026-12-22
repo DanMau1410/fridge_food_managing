@@ -1,7 +1,7 @@
 # Module Spec: `inventory` ("Food Managing")
 
 > Depends on: `households` · Used by: `grocery-list` (Finish trip), `restock-suggestions`, `recipes` (availability) · Delivery: Stage 4
-> Status: draft, awaiting review
+> Status: approved 2026-12-22 with the proposed defaults
 
 ## Objective
 
@@ -56,6 +56,7 @@ class InventoryRepository {          // constructed with hid
   Future<void> update(InventoryItem item);
   Future<void> consume(String id, Quantity amount);           // decrement or delete + consumed history
   Future<void> delete(String id);
+  Future<void> restore(InventoryItem item);                   // undo of delete: same id, no history entry
   Stream<List<HistoryEntry>> watchHistory({required DateTime since});
   Stream<List<String>> watchKnownNames();                     // autocomplete source
 }
@@ -79,7 +80,7 @@ InventoryItem withCategoryDefaults(String name, FoodCategory c, DateTime today);
    - expiry 2026-11-11 → "Expired"
 5. **AC-INV-5**: Consuming 2 of "Eggs 6 pcs" leaves 4 pcs and writes `history {type: consumed, quantity: 2, unit: pcs}`.
 6. **AC-INV-6**: Consuming the whole amount removes the item and writes a consumed history entry. Consuming more than is on hand is rejected.
-7. **AC-INV-7**: Delete removes the item with no history entry. Undo within the snackbar restores it.
+7. **AC-INV-7**: Delete removes the item with no history entry. Undo within the snackbar restores the same item, also with no history entry.
 8. **AC-INV-8**: Every add writes exactly one `purchased` history entry in the same batch as the item.
 9. **AC-INV-9**: `onHand` for itemKey `rice` with lots 1 kg + 500 g:
    - in g → 1500 g
@@ -95,9 +96,24 @@ InventoryItem withCategoryDefaults(String name, FoodCategory c, DateTime today);
 - `test/data/inventory_repository_test.dart`: AC-INV-5 to AC-INV-8 (batch contents, history entries).
 - `test/ui/inventory/*_test.dart`: form validation (AC-INV-2), ordering (AC-INV-3), badges, EN/ES (AC-INV-11).
 - `firebase/test/inventory.test.js`: AC-INV-12.
-- Manual: two devices (AC-INV-10).
+- Live sync and offline (AC-INV-10): two browser sessions against the emulators, then web + Android when the phone is connected.
+
+## Build lanes
+
+Rules for running these: [WORKFLOW.md](WORKFLOW.md#parallel-lanes). The lead does the contract first and the join last; the lanes between them run at the same time.
+
+| Lane | Owns | Covers | Can start |
+|---|---|---|---|
+| **contract** (lead) | `lib/domain/models/inventory_item.dart`, `history_entry.dart`; `InventoryRepository` and `stock.dart` signatures; arb strings | — | first |
+| **rules** | `firebase/firestore.rules`, `firebase/test/inventory.test.js` | AC-INV-12 | once `households` rules are on `dev` |
+| **domain + repository** | `lib/domain/stock.dart`, `lib/data/repositories/inventory_repository.dart` and their tests | AC-INV-1, 4, 9 (logic), AC-INV-5 to 8 | after the contract |
+| **ui** | `lib/ui/inventory/**`, `test/ui/inventory/**` | AC-INV-1 to 4, 7, 11 | after the contract |
+| **join** (lead) | the Food tab in `AppShell`, seed items | AC-INV-10 end to end | last |
+
+In the plan, settle one carried-over finding: `AppShell`'s `IndexedStack` builds all three tabs at launch, so every tab would open its Firestore listeners at once.
 
 ## Open questions
 
-- "Expiring soon" window: 3 days (proposed).
-- Should the Food screen also have an **All** tab or a search box? Not requested; out of scope unless asked.
+None. Answered 2026-12-22:
+- "Expiring soon" is 3 days, today included.
+- No **All** tab and no search box in v1.

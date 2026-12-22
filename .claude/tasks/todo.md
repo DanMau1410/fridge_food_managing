@@ -1,266 +1,249 @@
-# Stage 1 Tasks: `app-foundation`
+# Tasks: Stage 2, `identity`, what's left
 
-> Plan: [plan.md](plan.md) · Spec: [SPEC-app-foundation.md](../specs/SPEC-app-foundation.md) · Gate = `dart format --output=none --set-exit-if-changed . && flutter analyze && flutter test && flutter build web --release`
+> Plan: [plan.md](plan.md) · Workflow: [WORKFLOW.md](../specs/WORKFLOW.md) · Waiting on the developer: [NEEDS-YOU.md](NEEDS-YOU.md)
+> Last checked against git and GitHub: 2026-12-22.
+> **Gate** = the [quality gate](../CLAUDE.md#quality-gate). Every PR also meets the [merge bar](../specs/WORKFLOW.md#merge-bar), so the tasks don't repeat it.
 
----
-
-## Slice 1: `feat/app-foundation-firebase`
-
-> Before Task 1 (you): `git switch -c feat/app-foundation-firebase dev`. The uncommitted FlutterFire files and spec edits come along.
-
-### Task 1: Android debug build with FlutterFire's Gradle setup
-
-**Description:** Build a debug APK with the uncommitted FlutterFire changes: the Google Services plugin 4.3.15 on AGP 9.1, plus `google-services.json`. If the build fails because of the plugin, bump it to 4.6.0 in `android/settings.gradle.kts`. Keep FlutterFire's generated files as they are.
-
-**Acceptance criteria:**
-- [x] `flutter build apk --debug` succeeds
-- [x] `flutter build web --release` still succeeds
-- [x] The plugin version that works is recorded in REVIEW (4.3.15 kept, or 4.6.0 with the error that forced it)
-
-**Verification:**
-- [x] `flutter build apk --debug && flutter build web --release`
-- [x] The gate is green
-
-**Dependencies:** None
-**Files:** `android/settings.gradle.kts` (only if bumped), plus the FlutterFire files already present: `android/app/build.gradle.kts`, `android/app/google-services.json`, `lib/firebase_options.dart`, `firebase.json`
-**Scope:** S
-
-### Task 2: Initialize Firebase, emulator switch, web persistence
-
-**Description:** Add `firebase_auth` and `cloud_firestore` (both approved in the spec's Tech Stack). In `main.dart`:
-1. `WidgetsFlutterBinding.ensureInitialized()`
-2. `Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)`
-3. On web, turn on Firestore persistence.
-4. If `USE_EMULATOR`, point Auth at `host:9099` and Firestore at `host:8085`, with `host` = `localhost` on web and `10.0.2.2` on Android, and `debugPrint` the host.
-5. Run the existing template app (the shell comes in Slice 4).
-
-Also update SPEC-app-foundation's scope: `dependencies.dart` moves to `identity`.
-
-**Acceptance criteria:**
-- [x] With `--dart-define=USE_EMULATOR=true`, startup logs the emulator host and the app renders with no console errors
-- [x] Without the flag, there's no emulator log, the app uses the production options, and it renders with no errors
-- [x] `flutter test` still passes (widget tests don't initialize Firebase)
-
-**Verification:**
-- [x] The gate is green
-- [x] `flutter run -d web-server --web-port 8080 --dart-define=USE_EMULATOR=true`, then open http://localhost:8080: the app renders, the browser console is clean, and the terminal shows the emulator log. Repeat without the flag.
-
-**Dependencies:** Task 1
-**Files:** `pubspec.yaml`, `pubspec.lock`, `lib/main.dart`, `.claude/specs/SPEC-app-foundation.md`
-**Scope:** S
-
-### Checkpoint 1
-- [x] Tasks 1–2 verified, and `git status` shows only the intended files
-- [x] REVIEW written → you commit, open a PR into `dev`, CI is green, you squash-merge
+| Task | Who | Needs | Size | State |
+|---|---|---|---|---|
+| 18. Land Android Google sign-in | lead | — | M | done (#16) |
+| 19. README guide and `.gitignore` | lead | 18 | S | done with this file |
+| [Checkpoint A](#checkpoint-a-clean-base) | lead | 18, 19 | | done |
+| 15 + 16. Release pipeline | lane `ci/release` | A | M | done with this file |
+| 20. Language and width check | lead | A | S | done (with its fix) |
+| 21. Setup brief for the release | lead | A | S | sent; [waiting](NEEDS-YOU.md) |
+| 12. Google on the phone | developer | 18 | | done 2026-12-22 |
+| [Checkpoint B](#checkpoint-b-ready-to-close) | lead | 15, 16, 20, 21 | | done |
+| 17. Version and dependencies | lead | B | S | done with this file |
+| 22. Stage-end checks | lead + reviewer | 17 | S | open |
+| 23. Release candidate | lead | 22 | S | open |
+| [Checkpoint 4](#checkpoint-4-release-v020-developer). Release `v0.2.0` | developer | 12, 21's steps, 23 | | open |
+| Early lanes | lanes | A | | [when there's capacity](#early-lanes) |
 
 ---
 
-## Slice 2: `feat/app-foundation-emulator` (needs JDK 21)
+## Task 18: Land Android Google sign-in
 
-### Task 3: `firebase/` project with default-deny rules and the AC-AF-8 test
+#14 was merged on 2026-12-22 **without** this change, so `dev` still uses `signInWithProvider` on Android. The change is finished but uncommitted in the main checkout.
 
-**Description:** Create the `firebase/` folder:
-- `firebase.json`: emulators Auth on 9099, Firestore on 8085, UI on 4000; points to the rules and indexes files
-- `.firebaserc`: default `demo-fridge`, alias `prod` = `fridge-food-managing`
-- `firestore.rules`: `rules_version = '2'`, helpers `signedIn()` and an `isMember(hid)` stub that returns `false`, and no `allow` anywhere, so everything is denied
-- an empty `firestore.indexes.json`
-- `package.json` + `package-lock.json`: devDependencies `firebase-tools`, `@firebase/rules-unit-testing`, `firebase`; `test` = `firebase emulators:exec --only firestore "node --test test/"`
-- `.nvmrc` = `26`
-- `test/foundation.test.js`: AC-AF-8
+1. Check that it's still clean: `git grep -nE '^(<<<<<<<|>>>>>>>)' -- lib test pubspec.yaml pubspec.lock` prints nothing. If it does print, `git restore --source=6b705783360d -- lib test` brings back the good version (stash commit, identical on 2026-12-22). Don't drop the developer's stashes.
+2. Run the gate. Expect 184 Flutter tests.
+3. Branch `feat/identity-google-android` off `dev`. Commit only the nine files below, not `README.md`. Message: `feat(identity): Android Google sign-in through the account picker`, with the reason from [SPEC.md › Tech Stack](../specs/SPEC.md#tech-stack). (The old `REVIEW.md` that held a draft no longer exists.)
+4. PR, review by a fresh agent plus a security review (it touches auth), squash-merge.
 
-Also:
-- Add `firebase/node_modules/` to `.gitignore` and `.dockerignore`.
-- Change the spec's deploy command to `--project prod`.
+**Done when**
+- [x] merged into `dev` as #16, `flutter` and `rules` green on the PR
+- [x] `git grep signInWithProvider -- lib` prints nothing on `dev`
 
-**Acceptance criteria:**
-- [x] `cd firebase && npm ci && npm test` passes, with four denied cases: unauthenticated read, unauthenticated write, authenticated read and authenticated write to `/anything/x`
-- [x] Temporarily adding `allow read: if true;` makes the test fail (then revert)
-- [x] A bare `npx firebase use` inside `firebase/` reports `demo-fridge`
+**Files:** `lib/config/dependencies.dart`, `lib/data/repositories/auth_repository.dart`, `pubspec.yaml`, `pubspec.lock`, `test/fakes.dart`, `test/data/auth_repository_test.dart`, `test/ui/auth/harness.dart`, `test/ui/auth/sign_in_screen_test.dart`, `test/ui/auth/view_models/sign_in_view_model_test.dart`
 
-**Verification:**
-- [x] `cd firebase && npm ci && npm test`
-- [x] The negative check above
+## Task 19: README guide and `.gitignore`
 
-**Dependencies:** JDK 21 (you)
-**Files:** `firebase/firebase.json`, `firebase/.firebaserc`, `firebase/firestore.rules`, `firebase/firestore.indexes.json`, `firebase/package.json`, `firebase/package-lock.json`, `firebase/.nvmrc`, `firebase/test/foundation.test.js`, `.gitignore`, `.dockerignore`, `.claude/specs/SPEC.md`
-**Scope:** M (mostly one-line config files)
+On a `docs/readme-emulators` branch:
+- **`.claude/`:** commit the refined `plan.md`, `todo.md` and `NEEDS-YOU.md`, and the rules decision in `SPEC-households.md`, all uncommitted in the main checkout. Lanes are cut from `dev`, so without this they'd build from the old tasks.
+- **`README.md`:** commit the emulator guide that is uncommitted in the main checkout. Its Google troubleshooting row describes Task 18's change.
+- **`.gitignore`:**
+  - ignore `.claude/worktrees/`, where lane agents' checkouts live
+  - the comment that points to `dev_rules.md §9` → `.claude/specs/SECURITY.md`
+  - the comment on `.claude/specs/REVIEW.md` → retired; keep the rule so a local copy never gets committed
 
-### Task 4: CI job `rules`
+**Done when**
+- [x] merged into `dev` as #17, and every link in the README resolves
+- [x] `git check-ignore .claude/worktrees/x` prints the path
 
-**Description:** Add job `rules` to `ci.yml`, with the same triggers and token permissions:
-- `actions/checkout@v7`
-- `actions/setup-node` (`node-version-file: firebase/.nvmrc`, npm cache keyed on `firebase/package-lock.json`)
-- `actions/setup-java` (Temurin 21)
-- `npm ci` and `npm test`, run in `firebase/`
+**Files:** `README.md`, `.gitignore`, `.claude/tasks/*.md`, `.claude/specs/SPEC-households.md`
 
-**Acceptance criteria:**
-- [x] The job `rules` runs next to `flutter` on the PR and is green
-- [x] No Node or Java version is hard-coded except Java 21
+## Checkpoint A: clean base
 
-**Verification:**
-- [x] The PR's checks show `flutter` and `rules` both green
-- [x] Local equivalent: Task 3's commands
+- [x] `git status` in the main checkout is empty
+- [x] `flutter` and `rules` were green on both PRs
+- [x] `feat/identity-account` is deleted, locally and on GitHub (merged as #14; identical to `d175283`)
 
-**Dependencies:** Task 3
-**Files:** `.github/workflows/ci.yml`
-**Scope:** XS
-
-### Task 5: Seed two Auth users, plus `npm run emulators`
-
-**Description:**
-1. Start the emulators.
-2. Create two test accounts through the Auth emulator's REST API (emulator only, never production).
-3. Export them to `firebase/seed/`.
-4. Add the script `emulators` = `firebase emulators:start --only auth,firestore --import=seed`. It imports only, so dev data never leaks into the seed.
-
-The test emails and password go in `firebase/README.md`. (Not `seed/README.md`: every `--export-on-exit=seed` replaces the whole folder.)
-
-**Acceptance criteria:**
-- [x] `cd firebase && npm run emulators`, then open http://localhost:4000 → Authentication: both users are listed
-- [x] Restarting the emulators shows the same two users and nothing else
-
-**Verification:**
-- [x] The manual check above
-- [x] `npm test` is still green
-
-**Dependencies:** Task 3
-**Files:** `firebase/seed/**` (the export), `firebase/README.md`, `firebase/package.json`, `analysis_options.yaml` (excludes `firebase/node_modules`, where firebase-tools ships a Dart template)
-**Scope:** S
-
-### Checkpoint 2
-- [x] Tasks 3–5 verified → REVIEW → you commit, open a PR, `flutter` and `rules` are green, you squash-merge
-- [x] You add `rules` as a required check in rulesets `Dev PR` and `Main PR`
+Only now create worktrees and start lanes.
 
 ---
 
-## Slice 3: `feat/app-foundation-domain`
+## Task 15: Release signing and the release workflow
 
-### Task 6: `itemKey` and date keys
+One lane, `ci/release`, does Tasks 15 and 16 in one PR. The spec side is already written in [SPEC.md › Release](../specs/SPEC.md#release). Use the [names fixed in the plan](plan.md#names-the-pipeline-and-the-brief-share).
 
-**Description:** Write two pure functions, each with a table test:
-- `lib/domain/item_key.dart`: trim, lowercase, collapse inner whitespace, strip Latin accents with a small map. A blank input returns `''`, which callers must reject.
-- `lib/domain/date_key.dart`: `toDateKey(DateTime)` → `yyyy-MM-dd`, and `fromDateKey(String)` → a local date. A malformed key throws a `FormatException`.
+1. **`android/app/build.gradle.kts`:** a `release` signing config read from `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) when that file exists. Otherwise it signs with the debug key, as today. Remove the template's signing TODO.
+2. **`.github/workflows/release.yml`**, on `push: tags: ['v*']`, with top-level `permissions: contents: read`, one run per tag at a time, and every action pinned to a full commit SHA (`gh api repos/OWNER/REPO/commits/TAG --jq .sha`):
+   - **job `check`**, no environment, full-history checkout. Fail unless both are true:
+     - the tag equals `v` + pubspec's version without `+build`
+     - `git merge-base --is-ancestor HEAD origin/main`
+   - **job `release`**: `needs: check`, `environment: production`, `contents: write`. In order:
+     1. checkout with `persist-credentials: false`, so the write token isn't left on disk; Java 17; Flutter from `pubspec.yaml`
+     2. `flutter pub get --enforce-lockfile`
+     3. fail if `ANDROID_KEYSTORE_BASE64` is empty, decode it to `$RUNNER_TEMP/upload.jks`, and write `android/key.properties` with alias `upload`. A PKCS12 keystore uses one password for both, so it needs only `ANDROID_KEYSTORE_PASSWORD`
+     4. `flutter build apk --release`
+     5. `apksigner verify --print-certs`: print the signer SHA-256, and fail if the signer is `CN=Android Debug`. `apksigner` isn't on the `PATH`; it's in `$ANDROID_HOME/build-tools/`. Then delete `$RUNNER_TEMP/upload.jks` and `android/key.properties`, before any npm code runs
+     6. *(Task 16's deploy goes here)*
+     7. `gh release create "$TAG" --draft --verify-tag --generate-notes`, attaching the APK renamed `fridge-food-managing-$TAG.apk`. `gh` needs `GH_TOKEN` from `github.token`, set on this step only
 
-**Acceptance criteria:**
-- [x] AC-AF-4's table passes, plus `ñ`, `ü` and `ç` cases
-- [x] AC-AF-7 round-trips, and a malformed key throws
+**Done when**
+- [x] locally, with a throwaway keystore outside the repo and a temporary `key.properties`: the release APK's signer is the throwaway cert. Without the file it's the debug cert, and step 5's check refuses it. The temporary file is deleted afterwards
+- [x] the `check` logic, run locally, passes a matching tag on `main`, and refuses both a wrong version and a commit that is only on `dev`
+- [x] no step echoes a secret, the empty-secret guard stops the build, and the keystore and `key.properties` are gone before Task 16's steps
 
-**Verification:**
-- [x] `flutter test test/domain/item_key_test.dart test/domain/date_key_test.dart`
-- [x] The gate is green
+**Files:** `android/app/build.gradle.kts`, `.github/workflows/release.yml`
 
-**Dependencies:** None (can run in parallel with Slice 2)
-**Files:** `lib/domain/item_key.dart`, `lib/domain/date_key.dart`, `test/domain/item_key_test.dart`, `test/domain/date_key_test.dart`
-**Scope:** S
+## Task 16: Rules deploy in the release run
 
-### Task 7: `FoodCategory`, `StorageLocation`, `Unit`, `Quantity`
+In `release`, between the signer check and the draft, in this order:
+1. Node from `firebase/.nvmrc`, then `npm ci` in `firebase/`
+2. `google-github-actions/auth`, with `vars.GCP_WIF_PROVIDER` and `vars.GCP_DEPLOY_SERVICE_ACCOUNT`. They're identifiers, not secrets
+3. `npx firebase deploy --project prod --only firestore:rules,firestore:indexes --non-interactive`
 
-**Description:**
-- `FoodCategory` is an enum carrying `healthy`, `defaultLocation` and `defaultShelfLifeDays` (`int?`), straight from the spec table, with fruit → cabinet.
-- `StorageLocation` is an enum.
-- Each `Unit` has a dimension (count, mass or volume) and a base factor.
-- `Quantity` has `amount` and `unit`, `convertTo(Unit) → Quantity?`, `+`/`-` within a dimension, and a comparison returning `int?` (`null` = not comparable).
+`id-token: write` on this job only. `firebase/README.md` gets a short note: rules reach `prod` through the release run, and how to roll them back ([SPEC.md › Rollback](../specs/SPEC.md#rollback)).
 
-**Acceptance criteria:**
-- [x] AC-AF-5's table passes, using `closeTo` for doubles
-- [x] All 13 categories are asserted against the spec table: healthy flag, location, shelf life
+**Done when**
+- [x] the job's only Google credential comes from OIDC: no key file or token in any secret
+- [x] the deploy runs only after a successful signer check and before the draft, so a failed deploy creates no draft
+- [x] the security review has no open finding against the [plan's controls](plan.md#security)
 
-**Verification:**
-- [x] `flutter test test/domain/`
-- [x] The gate is green
+Not verifiable before the first real tag: the Google login and the deploy itself. The PR says so.
 
-**Dependencies:** None
-**Files:** `lib/domain/models/food_category.dart`, `lib/domain/models/storage_location.dart`, `lib/domain/models/unit.dart` (`Unit` + `Quantity`), `test/domain/units_test.dart`, `test/domain/food_category_test.dart`
-**Scope:** M
+**Files:** `.github/workflows/release.yml`, `firebase/README.md`
 
-### Checkpoint 3
-- [x] Tasks 6–7 verified → REVIEW → you commit, open a PR, CI is green, you squash-merge (#8)
+Evidence (2026-12-22): signer, secret-guard and `check` scripts run locally with a throwaway keystore and throwaway refs. Security review of #19: one blocking finding (npm code could read the signing key from the runner's memory), fixed by splitting the job into `build`, `deploy` and `draft`, which changes the steps above and costs a second approval. Not run: anything on GitHub (`actionlint` unavailable), the Google login, the deploy, `gh release create`.
 
----
+## Task 20: Language and width check (AC-ID-10, AC-AF-1)
 
-## Slice 4: `feat/app-foundation-shell`
+Carried over from Stages 1 and 2. On web, against the emulators, the lead opens the app in Chromium with a throwaway profile. `--accept-lang=es` sets the language (checked 2026-12-22):
 
-### Task 8: Localization setup and enum labels
+```bash
+chromium --user-data-dir=$(mktemp -d) --accept-lang=es http://localhost:8080
+```
 
-**Description:**
-- Add `flutter_localizations` (sdk) and `intl`, plus `generate: true`.
-- Add `l10n.yaml` (`arb-dir: lib/l10n`, `template-arb-file: app_en.arb`, `format: true`).
-- Write `app_en.arb` and `app_es.arb` with the shell strings and every enum label (13 categories, 3 locations, 8 units).
-- Add `lib/ui/core/labels.dart` to map each enum value to its localized label.
-- Commit the generated files.
+- [x] Sign-in, sign-up, the reset dialog, Choose-username, the account screen and the rename dialog, in English and in Spanish
+- [x] with `--accept-lang=fr`, the app falls back to English
+- [x] each of them in a narrow window (< 840 px) and a wide one, with nothing cut off or overflowing
 
-**Acceptance criteria:**
-- [x] Every `FoodCategory`, `StorageLocation` and `Unit` value has a non-empty label in both English and Spanish (AC-AF-6, labels part)
-- [x] Spot checks: `fruit` → "Fruit"/"Fruta", `cabinet` → "Cabinet"/"Despensa"
-- [x] The format check passes on the generated files
+Evidence (2026-12-22): headless Chromium against the emulators, release web build, 360 px and 1200 px, `en`, `es` and `fr`, screenshots of each screen. Found and fixed: in Spanish at phone width the Choose-username title and display-name hint ended in "…" (widget test failed first).
 
-**Verification:**
-- [x] `flutter test test/ui/core/labels_test.dart`
-- [x] The gate is green
+Fix what's wrong in a `fix/identity-…` PR, each with a widget test that failed first. Write the evidence here.
 
-**Dependencies:** Task 7
-**Files:** `pubspec.yaml`, `pubspec.lock`, `l10n.yaml`, `lib/l10n/app_en.arb`, `lib/l10n/app_es.arb`, `lib/l10n/app_localizations*.dart` (generated), `lib/ui/core/labels.dart`, `test/ui/core/labels_test.dart`
-**Scope:** M
+## Task 21: Setup brief for the release
 
-### Task 9: App shell and theme, replacing the template
+The lead writes one brief into [NEEDS-YOU.md](NEEDS-YOU.md) and posts it in chat. It can go out before the pipeline merges. Exact, [fish-ready](../specs/WORKFLOW.md#the-brief) commands, in this order:
 
-**Description:**
-- `lib/ui/core/theme.dart`: Material 3, teal seed, light and dark following the system.
-- `lib/ui/core/app_shell.dart`:
-  - Food, Groceries and Recipes destinations in an `IndexedStack`, so each tab keeps its state
-  - a `NavigationBar` below 840 px wide and a `NavigationRail` at 840 px or wider
-  - an app-bar action that opens a placeholder Household & account screen
-  - a localized empty placeholder on each destination
-- `main.dart`: `MaterialApp` with the theme, localization delegates, English first in `supportedLocales` (so unsupported languages fall back to English), and `home: AppShell`.
-- Delete `FridgePage` and `test/widget_test.dart`.
+1. **Release key:** `keytool -genkeypair` (PKCS12, RSA, long validity, alias `upload`, password of letters and digits), outside the repo. Then its SHA-1 and SHA-256, and the file and password saved in the password manager **before** anything is uploaded.
+2. **GitHub environment `production`:** the developer as required reviewer, "Prevent self-review" **off**, refs limited to `v*` tags, and a ruleset against moving or deleting them. Then `gh secret set … --env production`, reading the keystore from stdin so it's never pasted or echoed, and `gh variable set … --env production`.
+3. **Google Cloud**, in Cloud Shell (`gcloud` isn't installed on the developer's machine):
+   - enable `iamcredentials.googleapis.com`, `sts.googleapis.com` and `serviceusage.googleapis.com`
+   - a `firebase-deploy` service account with the [three roles in the plan](plan.md#decisions-for-the-release-pipeline)
+   - a WIF pool and GitHub provider that maps `repository_id` and `environment`, with the condition on `repository_id`, `environment` and a `refs/tags/v` ref
+   - the `roles/iam.workloadIdentityUser` binding on `attribute.repository_id/1407379470`, not on a `sub`
+4. **Firebase console:**
+   - Email/Password and Google providers on, with a support email; the release key's SHA-1 and SHA-256 registered; email enumeration protection **on**
+   - Firestore → Rules: paste back what's published now. The first release run replaces it
+5. **Before the first public release** ([SECURITY.md](../specs/SECURITY.md#before-a-stage-merges-into-main)): the APK will be downloadable by anyone, so check the Android API key's restriction (package + the debug and release SHA-1), the web key's referrers, authorized domains and the password policy. Budget alerts and Hosting headers don't apply yet: no billing plan, nothing hosted. App Check stays off (ask first).
 
-**Acceptance criteria:**
-- [x] AC-AF-1 in tests: the labels appear in English, in Spanish, and in English under `fr`
-- [x] AC-AF-2 in tests: 600 px → `NavigationBar`, 1000 px → `NavigationRail`, and switching tabs keeps the others mounted
-- [x] The account action opens the placeholder and back returns to the shell
+**Done when**
+- [ ] the brief is in NEEDS-YOU.md and in chat, and a second agent has checked each command against its tool's current docs
+- [ ] once the developer replies: `gh api …/environments/production`, `gh secret list --env production` and `gh variable list --env production` show the names in the plan, and `apps:android:sha:list` (Task 12) shows the release key's fingerprints
 
-**Verification:**
-- [x] `flutter test test/ui/core/app_shell_test.dart`
-- [x] The gate is green
-- [ ] Manual: a `web-server` run in a narrow and a wide browser window, and with the browser language set to Spanish
+**Files:** `.claude/tasks/NEEDS-YOU.md`
 
-**Dependencies:** Task 8, Task 2
-**Files:** `lib/ui/core/theme.dart`, `lib/ui/core/app_shell.dart`, `lib/main.dart`, `test/ui/core/app_shell_test.dart`, `test/widget_test.dart` (deleted)
-**Scope:** M
+## Task 12: Continue with Google on Android (AC-ID-3)
 
-### Task 10: Stage close
+The code lands with Task 18. Web was checked by the developer on 2026-11-24.
 
-**Description:**
-- Set `version: 0.1.0+2`.
-- Tick Stage 1's acceptance boxes in SPEC.md, citing the evidence.
-- REVIEW gets the Slice 4 summary, plus the draft `dev` → `main` PR (with a rollback note) and the `v0.1.0` annotated-tag commands.
+- [x] Mocked picker: first-time user lands on Choose-username with the name prefilled; cancel and interrupted show nothing; configuration error or no token shows the generic message
+- [x] Web loads nothing from `accounts.google.com` on start
+- [x] Phone: the picker opens with no browser, and closing it shows nothing (2026-11-24, debug build)
+- [x] Phone: picking an account lands on Choose-username with the name prefilled (2026-12-22, release build against the emulators: the Auth emulator holds a `google.com` account, and the screen's Display name field was filled). Shrinking is checked too. The debug key's SHA-1 and SHA-256 are registered (`apps:android:sha:list`)
 
-**Acceptance criteria:**
-- [x] `docker compose run --rm test` is green (AC-AF-9)
-- [x] Every git and GitHub step is a command for you to run. I run none of them
+**For the lead, when the phone is connected:**
+- Install a **release-mode** build: `flutter run --release -d A059 --dart-define=USE_EMULATOR=true`. It's signed with the debug key registered for Google sign-in, and it's the first run of this code after shrinking. If a release build can't reach the emulators, use debug and write down that shrinking is still unchecked.
+- Read failures with `adb logcat -s flutter`.
+- Afterwards, confirm the fingerprints with `npx firebase apps:android:sha:list 1:868015333907:android:240a5dcaa3c70bc49395e6 --project prod` in `firebase/`.
 
-**Verification:**
-- [x] `docker compose build test && docker compose run --rm test`
-- [ ] The Android run (phone over USB, or an AVD) launches into the shell
+## Checkpoint B: ready to close
 
-**Dependencies:** Task 9
-**Files:** `pubspec.yaml`, `.claude/specs/SPEC.md`, `.claude/specs/REVIEW.md`, `.claude/tasks/plan.md`, `.claude/tasks/todo.md`
-**Scope:** S
-
-### Checkpoint 4: Stage 1 done
-- [ ] Slice 4 PR squash-merged, both CI jobs green
-- [ ] You merge `dev` → `main` with a merge commit and tag `v0.1.0`
-- [ ] Next: plan `identity` (Stage 2), only when you ask
+- [x] Tasks 15, 16 and 20 are on `dev` (#18, #19), and CI on `dev` is green
+- [x] the setup brief has been sent
+- [x] `flutter build apk --release` works on `dev` without `key.properties` (2026-12-22, signer `CN=Android Debug`). CI doesn't build Android, so nothing else would catch it
 
 ---
 
-## Deferred findings (Stage 1 close, 2026-11-17)
+## Task 17: Version and dependencies
 
-- **`npm audit` in `firebase/`: 24 findings (14 moderate, 10 high).**
-  - All of them are in the dev-only emulator test tooling (`firebase-tools` 15.36, `firebase` 13, `@firebase/rules-unit-testing` 6). It runs locally and in CI against `demo-fridge` and never ships.
-  - npm's "fixes" are major downgrades (`firebase-tools` 13, `firebase` 9, `rules-unit-testing` 2).
-  - Non-breaking transitive fixes exist (`picomatch`, `fdir`, `tinyglobby`, `node-gyp`, `re2`, `gcp-metadata`, `google-gax`), but `npm audit fix` would rebuild `re2` with install scripts.
-  - **Review:** at Stage 2 close, or when a `firebase-tools` release clears them.
-- **`cupertino_icons` 2.0.0 (major):** a template dependency the app doesn't use. **Review:** at Stage 2 close; dropping it is the simplest fix.
+One PR, `chore/identity-close`:
+- Version `0.2.0+3`
+- Drop `cupertino_icons` (unused)
+- Run `flutter pub outdated`, and `npm audit` in `firebase/`. Triage by [reachability](../specs/SECURITY.md#dependencies) and update the deferred findings below
+
+**Done when**
+- [x] merged, and `git grep -i cupertino_icons` finds only this file's history notes
+- [x] every deferred finding below has a reason and a review point
+
+**Files:** `pubspec.yaml`, `pubspec.lock`, `.claude/tasks/todo.md`
+
+## Task 22: Stage-end checks
+
+On `dev`, after Task 17:
+- [ ] a reviewer walks the security checklist over `git diff origin/main...origin/dev`, with no open finding, and both secret scans print nothing
+- [ ] every acceptance criterion in SPEC-identity is ticked with evidence, or listed as a developer step
+- [ ] `docker compose build test && docker compose run --rm test` is green, from a clean checkout
+
+A fix goes in its own `fix/…` PR, then the affected check runs again.
+
+**Files:** `.claude/specs/SPEC-identity.md`, `.claude/tasks/todo.md`
+
+## Task 23: Release candidate
+
+- [ ] `release/v0.2.0` is cut from the `dev` commit Task 22 checked. If anything merged since, rerun Task 22 first
+- [ ] `flutter build apk --release` works on it
+- [ ] its PR into `main` is open and green. The description has the acceptance criteria with evidence, rules and data notes, a rollback note, Task 22's security findings, Task 17's dependency check, and the [list of sensitive changes](../specs/SECURITY.md#working-on-a-public-repo) since `v0.1.0`: workflows, `firestore.rules`, `build.gradle.kts` and dependency files
+- [ ] the Checkpoint 4 brief is in NEEDS-YOU.md
+
+Then `dev` is free: `households` rules and cache-wipe may merge.
+
+## Checkpoint 4: Release `v0.2.0` (developer)
+
+Sent as one brief. Commands must not switch branches in the shared checkout, so the tag is made on `origin/main`.
+- [ ] the setup brief is done
+- [ ] merge the release PR into `main` with a merge commit, tag `v0.2.0` (annotated, `v0.2.0: identity (Stage 2)`), push the tag
+- [ ] confirm the run's commit is on `main`, then approve `production` twice (build, then deploy), on the newest run only; it then drafts the release
+- [ ] before publishing: the signer SHA-256 of the **downloaded** APK is the release key's, not only the logged one (npm code runs between the check and the upload); the APK installs on the phone; email and Google sign-in work against the real project. Uninstall the debug build first: Android refuses an update signed with a different key
+- [ ] publish
+
+The lead then checks the tag, the run and the release with read-only calls. If the run fails, see the re-run row in the [plan's risks](plan.md#risks).
+
+---
+
+## Early lanes
+
+Only with spare capacity, after Checkpoint A, and never ahead of the tasks above. Files and criteria are in each spec's Build lanes table; the abuse cases are in the [plan](plan.md#security).
+
+- [ ] `recipe-discovery` **parser** (AC-RD-4): pure Dart, can merge at any time
+- [ ] `recipe-discovery` **service**, including the terms and CORS checks. The lead adds `http` to `pubspec.yaml` first
+- [ ] `recipes` **starter set** texts, EN and ES
+- [ ] `households` **cache-wipe**: build now, merge after `release/v0.2.0` is cut. It edits `auth_repository.dart`, so it starts after Task 18
+- [ ] `households` **rules**: build now, merge after `release/v0.2.0` is cut. No `{document=**}` grant (decided 2026-12-22)
+- [ ] `households` **plan and contract**: replaces this file's stage section once Stage 2 is only waiting on the developer. Keep the open Stage 2 items
+
+## Done in Stage 2
+
+- [x] Slice 1 (#12), Tasks 1–4: spec answers, `users`/`usernames` rules, username and display-name parsing, the claim transaction
+- [x] Slice 2 (#13), Tasks 5–9: email sign-up and sign-in, Choose-username, session and gate, emulator runs on the phone
+- [x] Slice 3 (#14), Tasks 10, 11, 13, 14 and web Google sign-in: account screen, sign-out, display-name edit, password reset, seed profiles, KI-4
+
+The evidence for each is in this file's history at `d175283`.
+
+## Deferred findings
+
+- **`npm audit` in `firebase/`: 20 findings (1 low, 14 moderate, 5 high), 0 critical** (2026-12-22, after patching `cross-spawn` and `websocket-driver` within range). All in dev tooling; none ship in the app. `firebase-tools` also runs in the release job, but only to deploy this repo's own rules and indexes, so the high ones (`tar` extraction, `@grpc/grpc-js`, the `firebase` SDK the rules tests use) aren't reachable there with outside input. A non-force `npm audit fix` would clear 4 of the 5 high ones but rewrites 127 lockfile entries in release-job tooling just before a release; the rest need major changes. **Review:** next stage close.
 - **`vector_math`, `vm_service`, `test_api`, `material_color_utilities`:** pinned by the Flutter SDK. They move with a Flutter bump.
-- **`IndexedStack` builds all three tabs at launch:** fine with empty states. **Review:** when planning `inventory`, before tabs open Firestore listeners (build a tab on its first visit instead).
+- **19 Dart packages have newer minor or patch versions** (`http`, `uuid` and others, all transitive; 2026-12-22). No advisory on any. **Review:** next stage close.
+- **`IndexedStack` builds all three tabs at launch.** **Review:** the `inventory` plan, before tabs open Firestore listeners.
+- **Release hardening left out** (security review of #19): the workflow doesn't require the release certificate's fingerprint (Checkpoint 4 compares it by hand), and Flutter SDK and Gradle downloads aren't checksummed. **Review:** next stage close.
+- **KI-3: the offline cache survives sign-out.** **Review:** the `households` cache-wipe lane (AC-HH-12).
+- **`allowBackup` is unset on Android,** so the offline cache (names) goes into device backups. **Review:** the same lane; set it to `false`.
+- **No App Check:** anyone with the public config can script sign-ups and hold usernames for good. Off by plan (ask first). **Review:** developer, before the app has outside users.
+- **Any signed-in account can guess a username and read its display name** (by spec, so people can be invited). **Review:** the `households` plan: `householdId` would be readable the same way, and other people's names should have bidirectional and control characters stripped.
+- **No account or data deletion** (out of v1), and sign-up tells whether an email is registered. **Review:** before the app has outside users.
+- **Account pre-hijack (security review of #16, not introduced by it).** Someone can register another person's email with a password and set up the profile. When the owner later uses Google they get that same account, so anyone the squatter invited to its household would see the owner's data. Harmless until households exist. **Review:** the `households` plan, as a developer decision (for example, require `email_verified` to join or invite).
+- **Sign-out doesn't clear Credential Manager's state,** which Google recommends. **Review:** the `households` cache-wipe lane.

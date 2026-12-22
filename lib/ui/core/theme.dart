@@ -6,4 +6,9 @@ ThemeData buildTheme(Brightness brightness) => ThemeData(
     seedColor: Colors.teal,
     brightness: brightness,
   ),
+  // Hints and errors wrap instead of ending in "…", on every field.
+  inputDecorationTheme: const InputDecorationThemeData(
+    helperMaxLines: 3,
+    errorMaxLines: 3,
+  ),
 );

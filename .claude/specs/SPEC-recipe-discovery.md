@@ -1,7 +1,7 @@
 # Module Spec: `recipe-discovery`
 
 > Depends on: `recipes` · Used by: — · Delivery: Stage 8
-> Status: draft, awaiting review
+> Status: approved 2026-12-22 with the proposed defaults
 
 ## Objective
 
@@ -83,9 +83,24 @@ A sub-screen of Recipes for finding new ideas in a public recipe catalog (TheMea
 - `test/data/themealdb_service_test.dart` (`http` `MockClient` from `package:http/testing.dart`, no extra dependency): parsing of recorded sample JSON for search, filter, lookup and random; error mapping (AC-RD-7).
 - `test/domain/meal_to_recipe_test.dart`: mapping, including skipping blank ingredients (AC-RD-5).
 - `test/ui/discover/*_test.dart`: results, empty, error/retry, duplicate import (AC-RD-6), EN/ES.
-- Manual: real API on web and Android (AC-RD-1 to AC-RD-3, AC-RD-8).
+- Real API (AC-RD-1 to 3, 8): the lead checks web in the browser, and Android when the phone is connected.
 
-## Open questions
+## Build lanes
 
-- TheMealDB's free test key `1` is meant for development and education. Is that acceptable for a personal app, or should we become a supporter for a production key? Check the terms before this stage ships.
-- Confirm that browser requests aren't blocked by CORS (it's believed to be allowed; verify at implementation).
+Rules for running these: [WORKFLOW.md](WORKFLOW.md#parallel-lanes). The lead does the contract first and the join last; the lanes between them run at the same time.
+
+| Lane | Owns | Covers | Can start |
+|---|---|---|---|
+| **parser** | `lib/domain/mealdb_measure_parser.dart` and its test | AC-RD-4 | any time |
+| **service** | `lib/data/services/themealdb_service.dart`, its models, test and recorded samples | AC-RD-7 (errors), parsing for AC-RD-1 to 3 | any time; the lead adds `http` to `pubspec.yaml` first |
+| **contract** (lead) | the meal → `Recipe` signature, arb strings | — | once `recipes` is on `dev` |
+| **mapping** | `lib/domain/meal_to_recipe.dart` and its test | AC-RD-5 (mapping) | after the contract |
+| **ui** | `lib/ui/discover/**`, `test/ui/discover/**` | AC-RD-1 to 3, 5, 6, 7, 9 | after the contract |
+| **join** (lead) | the Discover entry in the Recipes app bar | AC-RD-1 to 3, 5, 6, 8 end to end | last |
+
+The **service** lane also answers the two facts below early, while there's time to change course.
+
+## To check during the service lane
+
+- **Terms:** may a personal app use the free test key `1`? If the terms clearly allow it, note where they say so and carry on. If not, or if it's unclear, send the developer a brief with the options (supporter key, another source, or drop the module).
+- **CORS:** do browser requests to the API work from the web build? If not, it's a blocker for AC-RD-8 and goes in the same brief.
