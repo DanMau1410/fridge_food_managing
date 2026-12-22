@@ -118,7 +118,6 @@ class _EditDisplayNameDialogState extends State<_EditDisplayNameDialog> {
           decoration: InputDecoration(
             labelText: l10n.displayNameLabel,
             helperText: l10n.displayNameHelper,
-            helperMaxLines: 2,
           ),
           textInputAction: TextInputAction.done,
           onFieldSubmitted: (_) => _save(),

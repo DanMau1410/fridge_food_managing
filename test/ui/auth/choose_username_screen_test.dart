@@ -1,6 +1,7 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fridge_food_managing/data/repositories/user_repository.dart';
 import 'package:fridge_food_managing/domain/models/user_profile.dart';
@@ -76,6 +77,28 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Cerrar sesión'), findsOneWidget);
+  });
+
+  testWidgets('AC-ID-10: nothing is cut off at 360 px in Spanish', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    setLanguage(tester, 'es');
+    await pump(tester);
+
+    for (final text in [
+      'Elige un nombre de usuario',
+      'Cómo te ven los demás. Déjalo vacío para usar tu nombre de usuario.',
+    ]) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+      expect(paragraph.didExceedMaxLines, isFalse, reason: text);
+    }
+    expect(
+      tester.getSemantics(find.text('Elige un nombre de usuario')),
+      isSemantics(isHeader: true, namesRoute: true),
+    );
   });
 
   testWidgets('a Google name over 30 characters must be shortened', (

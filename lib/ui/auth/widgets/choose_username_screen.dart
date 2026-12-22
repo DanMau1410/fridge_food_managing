@@ -56,7 +56,6 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
         };
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.chooseUsernameTitle),
             actions: [
               TextButton(
                 onPressed: context.read<SessionViewModel>().signOut,
@@ -75,6 +74,16 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 16,
                     children: [
+                      // In the body, not the app bar, where it gets cut off.
+                      // Screen readers still announce it as the title.
+                      Semantics(
+                        header: true,
+                        namesRoute: true,
+                        child: Text(
+                          l10n.chooseUsernameTitle,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
                       Text(l10n.chooseUsernameIntro),
                       TextFormField(
                         controller: _username,

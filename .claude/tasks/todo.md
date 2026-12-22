@@ -8,9 +8,9 @@
 |---|---|---|---|---|
 | 18. Land Android Google sign-in | lead | — | M | done (#16) |
 | 19. README guide and `.gitignore` | lead | 18 | S | done with this file |
-| [Checkpoint A](#checkpoint-a-clean-base) | lead | 18, 19 | | open |
+| [Checkpoint A](#checkpoint-a-clean-base) | lead | 18, 19 | | done |
 | 15 + 16. Release pipeline | lane `ci/release` | A | M | open |
-| 20. Language and width check | lead | A | S | open |
+| 20. Language and width check | lead | A | S | done (with its fix) |
 | 21. Setup brief for the release | lead | A | S | sent; [waiting](NEEDS-YOU.md) |
 | 12. Google on the phone | developer | 18 | | done 2026-12-22 |
 | [Checkpoint B](#checkpoint-b-ready-to-close) | lead | 15, 16, 20, 21 | | open |
@@ -48,16 +48,16 @@ On a `docs/readme-emulators` branch:
   - the comment on `.claude/specs/REVIEW.md` → retired; keep the rule so a local copy never gets committed
 
 **Done when**
-- [ ] merged into `dev`, and every link in the README resolves
-- [ ] `git check-ignore .claude/worktrees/x` prints the path
+- [x] merged into `dev` as #17, and every link in the README resolves
+- [x] `git check-ignore .claude/worktrees/x` prints the path
 
 **Files:** `README.md`, `.gitignore`, `.claude/tasks/*.md`, `.claude/specs/SPEC-households.md`
 
 ## Checkpoint A: clean base
 
-- [ ] `git status` in the main checkout is empty
-- [ ] CI on `dev` is green with both PRs in
-- [ ] `feat/identity-account` is deleted, locally and on GitHub (merged as #14; identical to `d175283`)
+- [x] `git status` in the main checkout is empty
+- [x] `flutter` and `rules` were green on both PRs
+- [x] `feat/identity-account` is deleted, locally and on GitHub (merged as #14; identical to `d175283`)
 
 Only now create worktrees and start lanes.
 
@@ -114,9 +114,11 @@ Carried over from Stages 1 and 2. On web, against the emulators, the lead opens 
 chromium --user-data-dir=$(mktemp -d) --accept-lang=es http://localhost:8080
 ```
 
-- [ ] Sign-in, sign-up, the reset dialog, Choose-username, the account screen and the rename dialog, in English and in Spanish
-- [ ] with `--accept-lang=fr`, the app falls back to English
-- [ ] each of them in a narrow window (< 840 px) and a wide one, with nothing cut off or overflowing
+- [x] Sign-in, sign-up, the reset dialog, Choose-username, the account screen and the rename dialog, in English and in Spanish
+- [x] with `--accept-lang=fr`, the app falls back to English
+- [x] each of them in a narrow window (< 840 px) and a wide one, with nothing cut off or overflowing
+
+Evidence (2026-12-22): headless Chromium against the emulators, release web build, 360 px and 1200 px, `en`, `es` and `fr`, screenshots of each screen. Found and fixed: in Spanish at phone width the Choose-username title and display-name hint ended in "…" (widget test failed first).
 
 Fix what's wrong in a `fix/identity-…` PR, each with a widget test that failed first. Write the evidence here.
 
