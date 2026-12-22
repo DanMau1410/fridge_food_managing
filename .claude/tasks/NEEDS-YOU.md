@@ -6,8 +6,8 @@ Open steps only you can do. Agents add a brief here when one comes up and remove
 
 ## 1. Release setup, once: signing key, GitHub environment, deploy identity
 
-**Being built:** the release workflow (Tasks 15 and 16). **Why you:** signing keys, repo settings and the real Google Cloud project are yours.
-**Waiting on it:** the `v0.2.0` release. **Carrying on with:** everything else.
+**Being built:** nothing; the [release PR](https://github.com/DanMau1410/fridge_food_managing/pull/21) is open and the release workflow is merged. **Why you:** signing keys, repo settings and the real Google Cloud project are yours.
+**Waiting on it:** the `v0.2.0` release (brief 2).
 
 **A. Release key** (local terminal). Pick a password of **letters and digits only**.
 
@@ -107,6 +107,66 @@ gcloud iam service-accounts add-iam-policy-binding firebase-deploy@fridge-food-m
 
 ---
 
-## Coming up (nothing to do yet)
+## 2. Release `v0.2.0` (after brief 1)
 
-- **Release `v0.2.0`:** merge the release PR into `main`, tag it, approve the run (twice), check the draft and publish (Checkpoint 4).
+**Why you:** `main`, tags, the production approvals and publishing are yours. **Don't tag before brief 1 is done:** without the `production` environment GitHub creates one with no reviewer.
+
+**A. Merge the release PR** (a merge commit):
+
+```bash
+gh pr merge 21 --merge --repo DanMau1410/fridge_food_managing
+```
+
+**B. Tag `main`.** This doesn't switch branches.
+
+```bash
+git -C ~/Projects/fridge_food_managing fetch origin
+```
+
+```bash
+git -C ~/Projects/fridge_food_managing tag -a v0.2.0 origin/main -m "v0.2.0: identity (Stage 2)"
+```
+
+```bash
+git -C ~/Projects/fridge_food_managing push origin v0.2.0
+```
+
+**C. Approve, twice.** [Actions](https://github.com/DanMau1410/fridge_food_managing/actions) → the Release run → check its commit is the one on `main` → **Review deployments** → `production` → approve. When `build` finishes, approve again for `deploy`. Only ever approve the newest run. It ends with a draft release.
+
+**D. Check the APK you'd publish**
+
+```bash
+gh release download v0.2.0 --repo DanMau1410/fridge_food_managing --pattern '*.apk' --dir ~/Downloads
+```
+
+```bash
+~/Android/Sdk/build-tools/36.0.0/apksigner verify --print-certs ~/Downloads/fridge-food-managing-v0.2.0.apk
+```
+
+```bash
+keytool -exportcert -keystore ~/keys/fridge-upload.jks -alias upload | sha256sum
+```
+
+The `SHA-256 digest` from apksigner and the second command's output must be the same 64 characters. If not, don't publish.
+
+**E. Try it** with the phone connected. The test build has to go first.
+
+```bash
+adb uninstall com.danmau1410.fridge_food_managing
+```
+
+```bash
+adb install ~/Downloads/fridge-food-managing-v0.2.0.apk
+```
+
+Sign up with email, then sign out and use Google with an account you haven't used in it: both must reach **Choose a username**. These are real accounts in the real project.
+
+**F. Publish**
+
+```bash
+gh release edit v0.2.0 --draft=false --repo DanMau1410/fridge_food_managing
+```
+
+**If anything fails,** paste what you see and stop. Never move the tag.
+
+**Then reply:** `published`. I'll check the tag, the run and the release with read-only calls.
