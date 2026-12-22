@@ -56,7 +56,6 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
         };
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.chooseUsernameTitle),
             actions: [
               TextButton(
                 onPressed: context.read<SessionViewModel>().signOut,
@@ -75,6 +74,11 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 16,
                     children: [
+                      // In the body, not the app bar, where it gets cut off.
+                      Text(
+                        l10n.chooseUsernameTitle,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
                       Text(l10n.chooseUsernameIntro),
                       TextFormField(
                         controller: _username,
@@ -94,6 +98,7 @@ class _ChooseUsernameScreenState extends State<ChooseUsernameScreen> {
                         decoration: InputDecoration(
                           labelText: l10n.displayNameLabel,
                           helperText: l10n.displayNameHelper,
+                          helperMaxLines: 3,
                         ),
                         textInputAction: TextInputAction.done,
                         onFieldSubmitted: (_) => _submit(),
